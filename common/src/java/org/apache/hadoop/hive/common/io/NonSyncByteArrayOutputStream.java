@@ -23,9 +23,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInput;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 import java.util.Arrays;
 
 import static org.apache.tez.util.FastByteComparisons.BYTE_ARRAY_BASE_OFFSET;
@@ -44,12 +41,6 @@ public class NonSyncByteArrayOutputStream extends ByteArrayOutputStream {
    * OutOfMemoryError: Requested array size exceeds VM limit
    */
   private static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8;
-  public static final boolean NATIVE_UNALIGNED_ACCESS =
-      System.getProperty("os.arch").matches("amd64|x86_64|x86|i[3-6]86|aarch64");
-  private static final VarHandle NATIVE_INT_VIEW =
-      MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder());
-  private static final VarHandle NATIVE_LONG_VIEW =
-      MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
 
   public NonSyncByteArrayOutputStream(int size) {
     super(size);
@@ -196,29 +187,13 @@ public class NonSyncByteArrayOutputStream extends ByteArrayOutputStream {
 
   public void appendNativeInt(int value) {
     enLargeBuffer(Integer.BYTES);
-    putNativeInt(buf, count, value);
+    theUnsafe.putInt(buf, (long) BYTE_ARRAY_BASE_OFFSET + count, value);
     count += Integer.BYTES;
   }
 
   public void appendNativeLong(long value) {
     enLargeBuffer(Long.BYTES);
-    putNativeLong(buf, count, value);
+    theUnsafe.putLong(buf, (long) BYTE_ARRAY_BASE_OFFSET + count, value);
     count += Long.BYTES;
-  }
-
-  public static void putNativeInt(byte[] bytes, int offset, int value) {
-    if (NATIVE_UNALIGNED_ACCESS) {
-      theUnsafe.putInt(bytes, (long) BYTE_ARRAY_BASE_OFFSET + offset, value);
-    } else {
-      NATIVE_INT_VIEW.set(bytes, offset, value);
-    }
-  }
-
-  public static void putNativeLong(byte[] bytes, int offset, long value) {
-    if (NATIVE_UNALIGNED_ACCESS) {
-      theUnsafe.putLong(bytes, (long) BYTE_ARRAY_BASE_OFFSET + offset, value);
-    } else {
-      NATIVE_LONG_VIEW.set(bytes, offset, value);
-    }
   }
 }

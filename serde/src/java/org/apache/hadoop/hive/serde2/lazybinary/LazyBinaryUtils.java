@@ -17,13 +17,9 @@
  */
 package org.apache.hadoop.hive.serde2.lazybinary;
 
-import static org.apache.hadoop.hive.common.io.NonSyncByteArrayOutputStream.NATIVE_UNALIGNED_ACCESS;
 import static org.apache.tez.util.FastByteComparisons.BYTE_ARRAY_BASE_OFFSET;
 import static org.apache.tez.util.FastByteComparisons.theUnsafe;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -49,25 +45,14 @@ import org.apache.hadoop.io.WritableUtils;
  *
  */
 public final class LazyBinaryUtils {
-  private static final VarHandle NATIVE_INTS =
-      MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder());
-  private static final VarHandle NATIVE_LONGS =
-      MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
-
   public static int readNativeInt(byte[] bytes, int offset) {
-    if (NATIVE_UNALIGNED_ACCESS) {
-      Objects.checkFromIndexSize(offset, Integer.BYTES, bytes.length);
-      return theUnsafe.getInt(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
-    }
-    return (int) NATIVE_INTS.get(bytes, offset);
+    Objects.checkFromIndexSize(offset, Integer.BYTES, bytes.length);
+    return theUnsafe.getInt(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
   }
 
   public static long readNativeLong(byte[] bytes, int offset) {
-    if (NATIVE_UNALIGNED_ACCESS) {
-      Objects.checkFromIndexSize(offset, Long.BYTES, bytes.length);
-      return theUnsafe.getLong(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
-    }
-    return (long) NATIVE_LONGS.get(bytes, offset);
+    Objects.checkFromIndexSize(offset, Long.BYTES, bytes.length);
+    return theUnsafe.getLong(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
   }
 
   /**
