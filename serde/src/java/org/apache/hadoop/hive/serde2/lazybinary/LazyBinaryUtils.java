@@ -17,16 +17,19 @@
  */
 package org.apache.hadoop.hive.serde2.lazybinary;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
-
+import static org.apache.hadoop.hive.common.io.NonSyncByteArrayOutputStream.NATIVE_UNALIGNED_ACCESS;
 import static org.apache.tez.util.FastByteComparisons.BYTE_ARRAY_BASE_OFFSET;
 import static org.apache.tez.util.FastByteComparisons.theUnsafe;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.apache.hadoop.hive.serde2.ByteStream.RandomAccessOutput;
-import org.apache.hadoop.hive.serde2.io.TimestampLocalTZWritable;
-import org.apache.hadoop.hive.serde2.io.TimestampWritableV2;
 import org.apache.hadoop.hive.serde2.lazybinary.objectinspector.LazyBinaryObjectInspectorFactory;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
@@ -46,6 +49,26 @@ import org.apache.hadoop.io.WritableUtils;
  *
  */
 public final class LazyBinaryUtils {
+  private static final VarHandle NATIVE_INTS =
+      MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.nativeOrder());
+  private static final VarHandle NATIVE_LONGS =
+      MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
+
+  public static int readNativeInt(byte[] bytes, int offset) {
+    if (NATIVE_UNALIGNED_ACCESS) {
+      Objects.checkFromIndexSize(offset, Integer.BYTES, bytes.length);
+      return theUnsafe.getInt(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
+    }
+    return (int) NATIVE_INTS.get(bytes, offset);
+  }
+
+  public static long readNativeLong(byte[] bytes, int offset) {
+    if (NATIVE_UNALIGNED_ACCESS) {
+      Objects.checkFromIndexSize(offset, Long.BYTES, bytes.length);
+      return theUnsafe.getLong(bytes, BYTE_ARRAY_BASE_OFFSET + (long) offset);
+    }
+    return (long) NATIVE_LONGS.get(bytes, offset);
+  }
 
   /**
    * Convert the byte array to an int starting from the given offset. Refer to
@@ -120,13 +143,9 @@ public final class LazyBinaryUtils {
    * Check a particular field and set its size and offset in bytes based on the
    * field type and the bytes arrays.
    *
-   * For void, boolean, byte, short, int, long, float and double, there is no
-   * offset and the size is fixed. For string, map, list, struct, the first four
-   * bytes are used to store the size. So the offset is 4 and the size is
-   * computed by concating the first four bytes together. The first four bytes
-   * are defined with respect to the offset in the bytes arrays.
-   * For timestamp, if the first bit is 0, the record length is 4, otherwise
-   * a VInt begins at the 5th byte and its length is added to 4.
+   * Byte strings have a native int length prefix. Complex fields retain their
+   * big-endian length prefix. Decimal readers receive both native int headers
+   * along with the unscaled bytes.
    *
    * @param objectInspector
    *          object inspector of the field
@@ -138,7 +157,7 @@ public final class LazyBinaryUtils {
    *          modify this byteinfo object and return it
    */
   public static void checkObjectByteInfo(ObjectInspector objectInspector,
-      byte[] bytes, int offset, RecordInfo recordInfo, VInt vInt) {
+      byte[] bytes, int offset, RecordInfo recordInfo) {
     Category category = objectInspector.getCategory();
     switch (category) {
     case PRIMITIVE:
@@ -159,68 +178,33 @@ public final class LazyBinaryUtils {
         recordInfo.elementSize = 2;
         break;
       case FLOAT:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = 4;
-        break;
-      case DOUBLE:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = 8;
-        break;
       case INT:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = WritableUtils.decodeVIntSize(bytes[offset]);
-        break;
-      case LONG:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = WritableUtils.decodeVIntSize(bytes[offset]);
-        break;
-      case STRING:
-        // using vint instead of 4 bytes
-        LazyBinaryUtils.readVInt(bytes, offset, vInt);
-        recordInfo.elementOffset = vInt.length;
-        recordInfo.elementSize = vInt.value;
-        break;
-      case CHAR:
-      case VARCHAR:
-        LazyBinaryUtils.readVInt(bytes, offset, vInt);
-        recordInfo.elementOffset = vInt.length;
-        recordInfo.elementSize = vInt.value;
-        break;
-      case BINARY:
-        // using vint instead of 4 bytes
-        LazyBinaryUtils.readVInt(bytes, offset, vInt);
-        recordInfo.elementOffset = vInt.length;
-        recordInfo.elementSize = vInt.value;
-        break;
       case DATE:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = WritableUtils.decodeVIntSize(bytes[offset]);
-        break;
-      case TIMESTAMP:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = TimestampWritableV2.getTotalLength(bytes, offset);
-        break;
-      case TIMESTAMPLOCALTZ:
-        recordInfo.elementOffset = 0;
-        recordInfo.elementSize = TimestampLocalTZWritable.getTotalLength(bytes, offset);
-        break;
       case INTERVAL_YEAR_MONTH:
         recordInfo.elementOffset = 0;
-        recordInfo.elementSize = WritableUtils.decodeVIntSize(bytes[offset]);
+        recordInfo.elementSize = Integer.BYTES;
         break;
+      case DOUBLE:
+      case LONG:
+        recordInfo.elementOffset = 0;
+        recordInfo.elementSize = Long.BYTES;
+        break;
+      case STRING:
+      case CHAR:
+      case VARCHAR:
+      case BINARY:
+        recordInfo.elementOffset = Integer.BYTES;
+        recordInfo.elementSize = readNativeInt(bytes, offset);
+        break;
+      case TIMESTAMP:
+      case TIMESTAMPLOCALTZ:
       case INTERVAL_DAY_TIME:
         recordInfo.elementOffset = 0;
-        int secondsSize = WritableUtils.decodeVIntSize(bytes[offset]);
-        int nanosSize = WritableUtils.decodeVIntSize(bytes[offset + secondsSize]);
-        recordInfo.elementSize = secondsSize + nanosSize;
+        recordInfo.elementSize = Long.BYTES + Integer.BYTES;
         break;
       case DECIMAL:
-        // using vint instead of 4 bytes
-        LazyBinaryUtils.readVInt(bytes, offset, vInt);
         recordInfo.elementOffset = 0;
-        recordInfo.elementSize = vInt.length;
-        LazyBinaryUtils.readVInt(bytes, offset + vInt.length, vInt);
-        recordInfo.elementSize += vInt.length + vInt.value;
+        recordInfo.elementSize = 2 * Integer.BYTES + readNativeInt(bytes, offset + Integer.BYTES);
         break;
       default: {
         throw new RuntimeException("Unrecognized primitive type: "

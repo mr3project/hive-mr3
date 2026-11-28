@@ -24,22 +24,15 @@ import java.util.List;
 import org.apache.hadoop.hive.serde2.lazy.ByteArrayRef;
 import org.apache.hadoop.hive.serde2.lazy.LazyObject;
 import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.RecordInfo;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VInt;
 import org.apache.hadoop.hive.serde2.lazybinary.objectinspector.LazyBinaryListObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ListObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 
 /**
- * LazyBinaryArray is serialized as follows: start A b b b b b b end bytes[] -&gt;
- * |--------|---|---|---|---| ... |---|---|
- * 
- * Section A is the null-bytes. Suppose the list has N elements, then there are
- * (N+7)/8 bytes used as null-bytes. Each bit corresponds to an element and it
- * indicates whether that element is null (0) or not null (1).
- * 
- * After A, all b(s) represent the elements of the list. Each of them is again a
- * LazyBinaryObject.
- * 
+ * A native-endian int element count precedes the null bitmap and element data.
+ * A list with N elements uses (N + 7) / 8 bytes for its null bitmap. Each bit
+ * identifies a null (0) or non-null (1) element. The non-null elements follow
+ * in list order as LazyBinary values.
  */
 
 public class LazyBinaryArray extends
@@ -113,7 +106,6 @@ public class LazyBinaryArray extends
     }
   }
 
-  VInt vInt = new LazyBinaryUtils.VInt();
   RecordInfo recordInfo = new LazyBinaryUtils.RecordInfo();
 
   /**
@@ -124,9 +116,7 @@ public class LazyBinaryArray extends
 
     byte[] bytes = this.bytes.getData();
 
-    // get the vlong that represents the map size
-    LazyBinaryUtils.readVInt(bytes, start, vInt);
-    arraySize = vInt.value;
+    arraySize = LazyBinaryUtils.readNativeInt(bytes, start);
     if (0 == arraySize) {
       parsed = true;
       return;
@@ -135,7 +125,7 @@ public class LazyBinaryArray extends
     // adjust arrays
     adjustArraySize(arraySize);
     // find out the null-bytes
-    int arrayByteStart = start + vInt.length;
+    int arrayByteStart = start + Integer.BYTES;
     int nullByteCur = arrayByteStart;
     int nullByteEnd = arrayByteStart + (arraySize + 7) / 8;
     // the begin the real elements
@@ -149,7 +139,7 @@ public class LazyBinaryArray extends
       if ((bytes[nullByteCur] & (1 << (i % 8))) != 0) {
         elementIsNull[i] = false;
         LazyBinaryUtils.checkObjectByteInfo(listEleObjectInspector, bytes,
-            lastElementByteEnd, recordInfo, vInt);
+            lastElementByteEnd, recordInfo);
         elementStart[i] = lastElementByteEnd + recordInfo.elementOffset;
         elementLength[i] = recordInfo.elementSize;
         lastElementByteEnd = elementStart[i] + elementLength[i];

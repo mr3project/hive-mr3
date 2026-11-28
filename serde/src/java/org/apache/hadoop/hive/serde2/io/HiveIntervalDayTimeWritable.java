@@ -70,6 +70,14 @@ public class HiveIntervalDayTimeWritable
     return new HiveIntervalDayTime(intervalValue);
   }
 
+  public long getTotalSeconds() {
+    return intervalValue.getTotalSeconds();
+  }
+
+  public int getNanos() {
+    return intervalValue.getNanos();
+  }
+
   @Override
   public void readFields(DataInput in) throws IOException {
     // read totalSeconds, nanos from DataInput

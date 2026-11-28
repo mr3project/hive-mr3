@@ -134,6 +134,9 @@ public class ByteStream {
     public void appendInt(int value);
     public void appendLong(long value);
 
+    public void appendNativeInt(int value);
+    public void appendNativeLong(long value);
+
     public int getLength();
   }
 }

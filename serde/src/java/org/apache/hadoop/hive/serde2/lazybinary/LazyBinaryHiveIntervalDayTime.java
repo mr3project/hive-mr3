@@ -21,8 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.hive.serde2.io.HiveIntervalDayTimeWritable;
 import org.apache.hadoop.hive.serde2.lazy.ByteArrayRef;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VInt;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VLong;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.WritableHiveIntervalDayTimeObjectInspector;
 
 /**
@@ -32,12 +30,6 @@ import org.apache.hadoop.hive.serde2.objectinspector.primitive.WritableHiveInter
 public class LazyBinaryHiveIntervalDayTime extends
     LazyBinaryPrimitive<WritableHiveIntervalDayTimeObjectInspector, HiveIntervalDayTimeWritable>{
   static final Logger LOG = LoggerFactory.getLogger(LazyBinaryHiveIntervalDayTime.class);
-
-  /**
-   * Reusable member for decoding integer.
-   */
-  VInt vInt = new LazyBinaryUtils.VInt();
-  VLong vLong = new LazyBinaryUtils.VLong();
 
   LazyBinaryHiveIntervalDayTime(WritableHiveIntervalDayTimeObjectInspector oi) {
     super(oi);
@@ -51,6 +43,9 @@ public class LazyBinaryHiveIntervalDayTime extends
 
   @Override
   public void init(ByteArrayRef bytes, int start, int length) {
-    data.setFromBytes(bytes.getData(), start, length, vInt, vLong);
+    assert length == Long.BYTES + Integer.BYTES;
+    byte[] buffer = bytes.getData();
+    data.set(LazyBinaryUtils.readNativeLong(buffer, start),
+        LazyBinaryUtils.readNativeInt(buffer, start + Long.BYTES));
   }
 }

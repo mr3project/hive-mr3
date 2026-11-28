@@ -106,6 +106,13 @@ public class TimestampLocalTZWritable implements WritableComparable<TimestampLoc
     timestampTZEmpty = false;
   }
 
+  public void set(long seconds, int nanos, ZoneId timeZone) {
+    timestampTZ.set(seconds, nanos, timeZone);
+    this.timeZone = timeZone;
+    bytesEmpty = true;
+    timestampTZEmpty = false;
+  }
+
   public void set(TimestampLocalTZWritable t) {
     if (t.bytesEmpty) {
       set(t.getTimestampTZ());

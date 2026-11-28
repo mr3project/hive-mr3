@@ -19,6 +19,7 @@
 package org.apache.hadoop.hive.serde2;
 
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 
 import org.apache.hadoop.hive.common.MemoryEstimate;
@@ -27,6 +28,8 @@ import org.apache.hadoop.hive.serde2.ByteStream.RandomAccessOutput;
 import org.apache.hive.common.util.HashCodeUtil;
 import org.apache.tez.util.FastByteComparisons;
 
+import static org.apache.hadoop.hive.common.io.NonSyncByteArrayOutputStream.putNativeInt;
+import static org.apache.hadoop.hive.common.io.NonSyncByteArrayOutputStream.putNativeLong;
 import static org.apache.tez.util.FastByteComparisons.BYTE_ARRAY_BASE_OFFSET;
 import static org.apache.tez.util.FastByteComparisons.theUnsafe;
 
@@ -35,6 +38,7 @@ import static org.apache.tez.util.FastByteComparisons.theUnsafe;
  * Maintains read and write pointers for convenient single-threaded writing/reading.
  */
 public final class WriteBuffers implements RandomAccessOutput, MemoryEstimate {
+  private static final boolean NATIVE_LITTLE_ENDIAN = ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN;
   private final ArrayList<byte[]> writeBuffers = new ArrayList<byte[]>(1);
   /** Buffer size in writeBuffers */
   private final int wbSize;
@@ -269,6 +273,40 @@ public final class WriteBuffers implements RandomAccessOutput, MemoryEstimate {
 
     for (int i = 0; i < Long.BYTES; ++i) {
       write((byte) (value >>> (56 - (i << 3))));
+    }
+  }
+
+  @Override
+  public void appendNativeInt(int value) {
+    if (writePos.bufferIndex == -1 || writePos.offset == wbSize) {
+      nextBufferToWrite();
+    }
+    if (wbSize - writePos.offset >= Integer.BYTES) {
+      putNativeInt(writePos.buffer, writePos.offset, value);
+      writePos.offset += Integer.BYTES;
+    } else {
+      appendNativeBytes(value, Integer.BYTES);
+    }
+  }
+
+  @Override
+  public void appendNativeLong(long value) {
+    if (writePos.bufferIndex == -1 || writePos.offset == wbSize) {
+      nextBufferToWrite();
+    }
+    if (wbSize - writePos.offset >= Long.BYTES) {
+      putNativeLong(writePos.buffer, writePos.offset, value);
+      writePos.offset += Long.BYTES;
+    } else {
+      appendNativeBytes(value, Long.BYTES);
+    }
+  }
+
+  private void appendNativeBytes(long value, int bytes) {
+    int shift = NATIVE_LITTLE_ENDIAN ? 0 : (bytes - 1) * Byte.SIZE;
+    int step = NATIVE_LITTLE_ENDIAN ? Byte.SIZE : -Byte.SIZE;
+    for (int i = 0; i < bytes; ++i, shift += step) {
+      write((byte) (value >>> shift));
     }
   }
 

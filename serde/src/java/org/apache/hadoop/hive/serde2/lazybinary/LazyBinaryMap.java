@@ -25,24 +25,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.hive.serde2.lazy.ByteArrayRef;
 import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.RecordInfo;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VInt;
 import org.apache.hadoop.hive.serde2.lazybinary.objectinspector.LazyBinaryMapObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.MapObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 
 /**
- * LazyBinaryMap is serialized as follows: start A b c b c b c end bytes[] -&gt;
- * |--------|---|---|---|---| ... |---|---|
- * 
- * Section A is the null-bytes. Suppose the map has N key-value pairs, then
- * there are (N*2+7)/8 bytes used as null-bytes. Each bit corresponds to a key
- * or a value and it indicates whether that key or value is null (0) or not null
- * (1).
- * 
- * After A, all the bytes are actual serialized data of the map, which are
- * key-value pairs. b represent the keys and c represent the values. Each of
- * them is again a LazyBinaryObject.
- * 
+ * A native-endian int entry count precedes the null bitmap and key-value data.
+ * A map with N entries uses (2 * N + 7) / 8 bytes for its null bitmap, with one
+ * bit for each key and value. Non-null keys and values follow in entry order
+ * as LazyBinary values.
  */
 
 public class LazyBinaryMap extends
@@ -128,7 +119,6 @@ public class LazyBinaryMap extends
   }
 
   boolean nullMapKey = false;
-  VInt vInt = new LazyBinaryUtils.VInt();
   RecordInfo recordInfo = new LazyBinaryUtils.RecordInfo();
 
   /**
@@ -139,9 +129,7 @@ public class LazyBinaryMap extends
 
     byte[] bytes = this.bytes.getData();
 
-    // get the VInt that represents the map size
-    LazyBinaryUtils.readVInt(bytes, start, vInt);
-    mapSize = vInt.value;
+    mapSize = LazyBinaryUtils.readNativeInt(bytes, start);
     if (0 == mapSize) {
       parsed = true;
       return;
@@ -151,7 +139,7 @@ public class LazyBinaryMap extends
     adjustArraySize(mapSize);
 
     // find out the null-bytes
-    int mapByteStart = start + vInt.length;
+    int mapByteStart = start + Integer.BYTES;
     int nullByteCur = mapByteStart;
     int nullByteEnd = mapByteStart + (mapSize * 2 + 7) / 8;
     int lastElementByteEnd = nullByteEnd;
@@ -163,7 +151,7 @@ public class LazyBinaryMap extends
       if ((bytes[nullByteCur] & (1 << ((i * 2) % 8))) != 0) {
         keyIsNull[i] = false;
         LazyBinaryUtils.checkObjectByteInfo(((MapObjectInspector) oi)
-            .getMapKeyObjectInspector(), bytes, lastElementByteEnd, recordInfo, vInt);
+            .getMapKeyObjectInspector(), bytes, lastElementByteEnd, recordInfo);
         keyStart[i] = lastElementByteEnd + recordInfo.elementOffset;
         keyLength[i] = recordInfo.elementSize;
         lastElementByteEnd = keyStart[i] + keyLength[i];
@@ -177,8 +165,7 @@ public class LazyBinaryMap extends
       if ((bytes[nullByteCur] & (1 << ((i * 2 + 1) % 8))) != 0) {
         valueIsNull[i] = false;
         LazyBinaryUtils.checkObjectByteInfo(((MapObjectInspector) oi)
-            .getMapValueObjectInspector(), bytes, lastElementByteEnd,
-            recordInfo, vInt);
+            .getMapValueObjectInspector(), bytes, lastElementByteEnd, recordInfo);
         valueStart[i] = lastElementByteEnd + recordInfo.elementOffset;
         valueLength[i] = recordInfo.elementSize;
         lastElementByteEnd = valueStart[i] + valueLength[i];

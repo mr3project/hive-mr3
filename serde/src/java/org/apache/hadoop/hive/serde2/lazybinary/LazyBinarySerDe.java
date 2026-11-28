@@ -291,10 +291,9 @@ public class LazyBinarySerDe extends AbstractSerDe {
 
   protected static void serializeText(
       RandomAccessOutput byteStream, Text t, boolean skipLengthPrefix) {
-    /* write byte size of the string which is a vint */
     int length = t.getLength();
     if (!skipLengthPrefix) {
-      LazyBinaryUtils.writeVInt(byteStream, length);
+      byteStream.appendNativeInt(length);
     }
     /* write string itself */
     byte[] data = t.getBytes();
@@ -311,29 +310,26 @@ public class LazyBinarySerDe extends AbstractSerDe {
 
   public static void writeDateToByteStream(RandomAccessOutput byteStream,
                                             DateWritableV2 date) {
-    LazyBinaryUtils.writeVInt(byteStream, date.getDays());
+    byteStream.appendNativeInt(date.getDays());
+  }
+
+  static void writeSecondsAndNanos(RandomAccessOutput byteStream, long seconds, int nanos) {
+    byteStream.appendNativeLong(seconds);
+    byteStream.appendNativeInt(nanos);
   }
 
   public static void setFromBigIntegerBytesAndScale(byte[] bytes, int offset, int length,
                                   HiveDecimalWritable dec) {
-    LazyBinaryUtils.VInt vInt = new LazyBinaryUtils.VInt();
-    LazyBinaryUtils.readVInt(bytes, offset, vInt);
-    int scale = vInt.value;
-    offset += vInt.length;
-    LazyBinaryUtils.readVInt(bytes, offset, vInt);
-    offset += vInt.length;
-    dec.setFromBigIntegerBytesAndScale(bytes, offset, vInt.value, scale);
+    int scale = LazyBinaryUtils.readNativeInt(bytes, offset);
+    int byteLength = LazyBinaryUtils.readNativeInt(bytes, offset + Integer.BYTES);
+    dec.setFromBigIntegerBytesAndScale(bytes, offset + 2 * Integer.BYTES, byteLength, scale);
   }
 
   public static void writeToByteStream(RandomAccessOutput byteStream,
                                        HiveDecimalWritable decWritable) {
-    LazyBinaryUtils.writeVInt(byteStream, decWritable.scale());
-
-    // NOTE: This writes into a scratch buffer within HiveDecimalWritable.
-    //
+    byteStream.appendNativeInt(decWritable.scale());
     int byteLength = decWritable.bigIntegerBytesInternalScratch();
-
-    LazyBinaryUtils.writeVInt(byteStream, byteLength);
+    byteStream.appendNativeInt(byteLength);
     byteStream.write(decWritable.bigIntegerBytesInternalScratchBuffer(), 0, byteLength);
   }
 
@@ -346,24 +342,26 @@ public class LazyBinarySerDe extends AbstractSerDe {
    * @param dec
    * @param scratchLongs
    * @param scratchBytes
-   * @param scratchLongBytes
    */
+  public static void writeToByteStream(
+      RandomAccessOutput byteStream, HiveDecimal dec, long[] scratchLongs, byte[] scratchBytes) {
+    byteStream.appendNativeInt(dec.scale());
+
+    // Convert decimal into the scratch buffer without allocating a byte[] each time
+    // for better performance.
+    int byteLength = dec.bigIntegerBytes(scratchLongs, scratchBytes);
+    if (byteLength == 0) {
+      throw new RuntimeException("Decimal to binary conversion failed");
+    }
+    byteStream.appendNativeInt(byteLength);
+    byteStream.write(scratchBytes, 0, byteLength);
+  }
+
   public static void writeToByteStream(
       RandomAccessOutput byteStream,
       HiveDecimal dec,
       long[] scratchLongs, byte[] scratchBytes, byte[] scratchLongBytes) {
-    LazyBinaryUtils.writeVInt(byteStream, dec.scale(), scratchLongBytes);
-
-    // Convert decimal into the scratch buffer without allocating a byte[] each time
-    // for better performance.
-    int byteLength = 
-        dec.bigIntegerBytes(
-            scratchLongs, scratchBytes);
-    if (byteLength == 0) {
-      throw new RuntimeException("Decimal to binary conversion failed");
-    }
-    LazyBinaryUtils.writeVInt(byteStream, byteLength, scratchLongBytes);
-    byteStream.write(scratchBytes, 0, byteLength);
+    writeToByteStream(byteStream, dec, scratchLongs, scratchBytes);
   }
 
   /**
@@ -380,11 +378,9 @@ public class LazyBinarySerDe extends AbstractSerDe {
       RandomAccessOutput byteStream,
       HiveDecimalWritable decWritable,
       long[] scratchLongs, byte[] scratchBytes) {
-    LazyBinaryUtils.writeVInt(byteStream, decWritable.scale());
-    int byteLength =
-        decWritable.bigIntegerBytes(
-            scratchLongs, scratchBytes);
-    LazyBinaryUtils.writeVInt(byteStream, byteLength);
+    byteStream.appendNativeInt(decWritable.scale());
+    int byteLength = decWritable.bigIntegerBytes(scratchLongs, scratchBytes);
+    byteStream.appendNativeInt(byteLength);
     byteStream.write(scratchBytes, 0, byteLength);
   }
 
@@ -392,12 +388,7 @@ public class LazyBinarySerDe extends AbstractSerDe {
       RandomAccessOutput byteStream,
       HiveDecimalWritable decWritable,
       long[] scratchLongs, byte[] scratchBytes, byte[] scratchLongBytes) {
-    LazyBinaryUtils.writeVInt(byteStream, decWritable.scale(), scratchLongBytes);
-    int byteLength =
-        decWritable.bigIntegerBytes(
-            scratchLongs, scratchBytes);
-    LazyBinaryUtils.writeVInt(byteStream, byteLength, scratchLongBytes);
-    byteStream.write(scratchBytes, 0, byteLength);
+    writeToByteStream(byteStream, decWritable, scratchLongs, scratchBytes);
   }
 
   /**
@@ -452,13 +443,13 @@ public class LazyBinarySerDe extends AbstractSerDe {
       case INT: {
         IntObjectInspector ioi = (IntObjectInspector) poi;
         int v = ioi.get(obj);
-        LazyBinaryUtils.writeVInt(byteStream, v);
+        byteStream.appendNativeInt(v);
         return;
       }
       case LONG: {
         LongObjectInspector loi = (LongObjectInspector) poi;
         long v = loi.get(obj);
-        LazyBinaryUtils.writeVLong(byteStream, v);
+        byteStream.appendNativeLong(v);
         return;
       }
       case FLOAT: {
@@ -498,7 +489,7 @@ public class LazyBinarySerDe extends AbstractSerDe {
         BytesWritable bw = baoi.getPrimitiveWritableObject(obj);
         int length = bw.getLength();
         if(!skipLengthPrefix){
-          LazyBinaryUtils.writeVInt(byteStream, length);
+          byteStream.appendNativeInt(length);
         } else {
           if (length == 0){
             throw new RuntimeException("LazyBinaryColumnarSerde cannot serialize a non-null zero "
@@ -517,26 +508,26 @@ public class LazyBinarySerDe extends AbstractSerDe {
       case TIMESTAMP: {
         TimestampObjectInspector toi = (TimestampObjectInspector) poi;
         TimestampWritableV2 t = toi.getPrimitiveWritableObject(obj);
-        t.writeToByteStream(byteStream);
+        writeSecondsAndNanos(byteStream, t.getSeconds(), t.getNanos());
         return;
       }
       case TIMESTAMPLOCALTZ: {
         TimestampLocalTZWritable t = ((TimestampLocalTZObjectInspector) poi).getPrimitiveWritableObject(obj);
-        t.writeToByteStream(byteStream);
+        writeSecondsAndNanos(byteStream, t.getSeconds(), t.getNanos());
         return;
       }
 
       case INTERVAL_YEAR_MONTH: {
         HiveIntervalYearMonthWritable intervalYearMonth =
             ((HiveIntervalYearMonthObjectInspector) poi).getPrimitiveWritableObject(obj);
-        intervalYearMonth.writeToByteStream(byteStream);
+        byteStream.appendNativeInt(intervalYearMonth.getTotalMonths());
         return;
       }
 
       case INTERVAL_DAY_TIME: {
         HiveIntervalDayTimeWritable intervalDayTime =
             ((HiveIntervalDayTimeObjectInspector) poi).getPrimitiveWritableObject(obj);
-        intervalDayTime.writeToByteStream(byteStream);
+        writeSecondsAndNanos(byteStream, intervalDayTime.getTotalSeconds(), intervalDayTime.getNanos());
         return;
       }
 
@@ -569,9 +560,9 @@ public class LazyBinarySerDe extends AbstractSerDe {
         byteStream.reserve(4);
         listStart = byteStream.getLength();
       }
-      // 2/ write the size of the list as a VInt
+      // 2/ write the element count
       int size = loi.getListLength(obj);
-      LazyBinaryUtils.writeVInt(byteStream, size);
+      byteStream.appendNativeInt(size);
 
       // 3/ write the null bytes
       byte nullByte = 0;
@@ -617,9 +608,9 @@ public class LazyBinarySerDe extends AbstractSerDe {
         mapStart = byteStream.getLength();
       }
 
-      // 2/ write the size of the map which is a VInt
+      // 2/ write the entry count
       int size = map.size();
-      LazyBinaryUtils.writeVInt(byteStream, size);
+      byteStream.appendNativeInt(size);
 
       // 3/ write the null bytes
       int b = 0;

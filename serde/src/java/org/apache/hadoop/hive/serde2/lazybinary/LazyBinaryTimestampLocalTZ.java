@@ -38,6 +38,8 @@ public class LazyBinaryTimestampLocalTZ extends
 
   @Override
   public void init(ByteArrayRef bytes, int start, int length) {
-    data.set(bytes.getData(), start, timeZone);
+    byte[] buffer = bytes.getData();
+    data.set(LazyBinaryUtils.readNativeLong(buffer, start),
+        LazyBinaryUtils.readNativeInt(buffer, start + Long.BYTES), timeZone);
   }
 }

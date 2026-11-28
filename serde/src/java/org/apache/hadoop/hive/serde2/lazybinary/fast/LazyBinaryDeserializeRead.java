@@ -25,11 +25,7 @@ import java.util.List;
 
 import org.apache.hadoop.hive.common.type.DataTypePhysicalVariation;
 import org.apache.hadoop.hive.serde2.fast.DeserializeRead;
-import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
-import org.apache.hadoop.hive.serde2.io.TimestampWritableV2;
 import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VInt;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VLong;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector.Category;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.typeinfo.DecimalTypeInfo;
@@ -39,7 +35,6 @@ import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.StructTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.UnionTypeInfo;
-import org.apache.hadoop.io.WritableUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,10 +61,6 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
   private int end;
 
   private boolean skipLengthPrefix = false;
-
-  // Object to receive results of reading a decoded variable length int or long.
-  private VInt tempVInt;
-  private VLong tempVLong;
 
   private static final int INITIAL_STACK_SIZE = 16;
 
@@ -104,8 +95,6 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
   public LazyBinaryDeserializeRead(TypeInfo[] typeInfos, DataTypePhysicalVariation[] dataTypePhysicalVariations,
       boolean useExternalBuffer) {
     super(typeInfos, dataTypePhysicalVariations, useExternalBuffer);
-    tempVInt = new VInt();
-    tempVLong = new VLong();
     currentExternalBufferNeeded = false;
 
     stack = new Field[INITIAL_STACK_SIZE];
@@ -294,6 +283,26 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
     return hasValue;
   }
 
+  private void requireBytes(int length) throws EOFException {
+    if (length > end - offset) {
+      throw new EOFException();
+    }
+  }
+
+  private int readNativeInt() throws EOFException {
+    requireBytes(Integer.BYTES);
+    int value = LazyBinaryUtils.readNativeInt(bytes, offset);
+    offset += Integer.BYTES;
+    return value;
+  }
+
+  private long readNativeLong() throws EOFException {
+    requireBytes(Long.BYTES);
+    long value = LazyBinaryUtils.readNativeLong(bytes, offset);
+    offset += Long.BYTES;
+    return value;
+  }
+
   private boolean readPrimitive(Field field) throws IOException {
     final PrimitiveCategory primitiveCategory = field.primitiveCategory;
     final TypeInfo typeInfo = field.typeInfo;
@@ -315,22 +324,10 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
       offset += 2;
       break;
     case INT:
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-      offset += tempVInt.length;
-      currentInt = tempVInt.value;
+      currentInt = readNativeInt();
       break;
     case LONG:
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVLong(bytes, offset, tempVLong);
-      offset += tempVLong.length;
-      currentLong = tempVLong.value;
+      currentLong = readNativeLong();
       break;
     case FLOAT:
       // Last item -- ok to be at end.
@@ -352,132 +349,45 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
     case BINARY:
     case STRING:
     case CHAR:
-    case VARCHAR:
-      {
-        // using vint instead of 4 bytes
-        // Parse the first byte of a vint/vlong to determine the number of bytes.
-        if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-          throw new EOFException();
-        }
-        LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-        offset += tempVInt.length;
-
-        int saveStart = offset;
-        int length = tempVInt.value;
-        offset += length;
-        // Last item -- ok to be at end.
-        if (offset > end) {
-          throw new EOFException();
-        }
-
-        currentBytes = bytes;
-        currentBytesStart = saveStart;
-        currentBytesLength = length;
-      }
+    case VARCHAR: {
+      int length = readNativeInt();
+      requireBytes(length);
+      currentBytes = bytes;
+      currentBytesStart = offset;
+      currentBytesLength = length;
+      offset += length;
       break;
+    }
     case DATE:
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-      offset += tempVInt.length;
-
-      currentDateWritable.set(tempVInt.value);
+      currentDateWritable.set(readNativeInt());
       break;
     case TIMESTAMP:
-      {
-        int length = TimestampWritableV2.getTotalLength(bytes, offset);
-        int saveStart = offset;
-        offset += length;
-        // Last item -- ok to be at end.
-        if (offset > end) {
-          throw new EOFException();
-        }
-
-        currentTimestampWritable.set(bytes, saveStart);
-      }
+      requireBytes(Long.BYTES + Integer.BYTES);
+      currentTimestampWritable.set(LazyBinaryUtils.readNativeLong(bytes, offset),
+          LazyBinaryUtils.readNativeInt(bytes, offset + Long.BYTES));
+      offset += Long.BYTES + Integer.BYTES;
       break;
     case INTERVAL_YEAR_MONTH:
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-      offset += tempVInt.length;
-
-      currentHiveIntervalYearMonthWritable.set(tempVInt.value);
+      currentHiveIntervalYearMonthWritable.set(readNativeInt());
       break;
     case INTERVAL_DAY_TIME:
-      // The first bounds check requires at least one more byte beyond for 2nd int (hence >=).
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) >= end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVLong(bytes, offset, tempVLong);
-      offset += tempVLong.length;
-
-      // Parse the first byte of a vint/vlong to determine the number of bytes.
-      if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-        throw new EOFException();
-      }
-      LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-      offset += tempVInt.length;
-
-      currentHiveIntervalDayTimeWritable.set(tempVLong.value, tempVInt.value);
+      requireBytes(Long.BYTES + Integer.BYTES);
+      currentHiveIntervalDayTimeWritable.set(LazyBinaryUtils.readNativeLong(bytes, offset),
+          LazyBinaryUtils.readNativeInt(bytes, offset + Long.BYTES));
+      offset += Long.BYTES + Integer.BYTES;
       break;
-    case DECIMAL:
-      {
-        // Since enforcing precision and scale can cause a HiveDecimal to become NULL,
-        // we must read it, enforce it here, and either return NULL or buffer the result.
+    case DECIMAL: {
+      int readScale = readNativeInt();
+      int length = readNativeInt();
+      requireBytes(length);
+      currentHiveDecimalWritable.setFromBigIntegerBytesAndScale(bytes, offset, length, readScale);
+      offset += length;
 
-        // These calls are to see how much data there is. The setFromBytes call below will do the same
-        // readVInt reads but actually unpack the decimal.
-
-        // The first bounds check requires at least one more byte beyond for 2nd int (hence >=).
-        // Parse the first byte of a vint/vlong to determine the number of bytes.
-        if (offset + WritableUtils.decodeVIntSize(bytes[offset]) >= end) {
-          throw new EOFException();
-        }
-        LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-        offset += tempVInt.length;
-        int readScale = tempVInt.value;
-
-        // Parse the first byte of a vint/vlong to determine the number of bytes.
-        if (offset + WritableUtils.decodeVIntSize(bytes[offset]) > end) {
-          throw new EOFException();
-        }
-        LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-        offset += tempVInt.length;
-        int saveStart = offset;
-        offset += tempVInt.value;
-        // Last item -- ok to be at end.
-        if (offset > end) {
-          throw new EOFException();
-        }
-        int length = offset - saveStart;
-
-        //   scale = 2, length = 6, value = -6065716379.11
-        //   \002\006\255\114\197\131\083\105
-        //           \255\114\197\131\083\105
-
-        currentHiveDecimalWritable.setFromBigIntegerBytesAndScale(
-            bytes, saveStart, length, readScale);
-        boolean decimalIsNull = !currentHiveDecimalWritable.isSet();
-        if (!decimalIsNull) {
-
-          final DecimalTypeInfo decimalTypeInfo = (DecimalTypeInfo) typeInfo;
-
-          final int precision = decimalTypeInfo.getPrecision();
-          final int scale = decimalTypeInfo.getScale();
-
-          decimalIsNull = !currentHiveDecimalWritable.mutateEnforcePrecisionScale(precision, scale);
-          if (!decimalIsNull) {
-            return true;
-          }
-        }
-        return false;
-      }
+      DecimalTypeInfo decimalTypeInfo = (DecimalTypeInfo) typeInfo;
+      return currentHiveDecimalWritable.isSet()
+          && currentHiveDecimalWritable.mutateEnforcePrecisionScale(
+              decimalTypeInfo.getPrecision(), decimalTypeInfo.getScale());
+    }
     default:
       throw new Error("Unexpected primitive category " + primitiveCategory.name());
     }
@@ -560,7 +470,7 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
     }
   }
 
-  private void parseHeader(Field field) {
+  private void parseHeader(Field field) throws EOFException {
     // Init
     field.index = 0;
     field.start = offset;
@@ -575,14 +485,8 @@ public final class LazyBinaryDeserializeRead extends DeserializeRead {
     switch (field.category) {
     case LIST:
     case MAP:
-      // Read count
-      LazyBinaryUtils.readVInt(bytes, offset, tempVInt);
-      if (field.category == Category.LIST) {
-        field.count = tempVInt.value;
-      } else {
-        field.count = tempVInt.value * 2;
-      }
-      offset += tempVInt.length;
+      int count = readNativeInt();
+      field.count = field.category == Category.LIST ? count : count * 2;
 
       // Null byte start
       field.nullByteStart = offset;

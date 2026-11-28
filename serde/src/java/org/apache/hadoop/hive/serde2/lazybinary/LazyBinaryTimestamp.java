@@ -24,9 +24,7 @@ import org.apache.hadoop.hive.serde2.lazy.ByteArrayRef;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.WritableTimestampObjectInspector;
 
 /**
- * LazyBinaryTimestamp
- * A LazyBinaryObject that encodes a java.sql.Timestamp 4 to 9 bytes.
- *
+ * A LazyBinaryObject that stores epoch seconds and nanoseconds in native byte order.
  */
 public class LazyBinaryTimestamp extends
     LazyBinaryPrimitive<WritableTimestampObjectInspector, TimestampWritableV2> {
@@ -42,16 +40,10 @@ public class LazyBinaryTimestamp extends
     data = new TimestampWritableV2(copy.data);
   }
 
-  /**
-   * Initializes LazyBinaryTimestamp object
-   * @param bytes
-   * @param start
-   * @param length
-   *    If length is 4, no decimal bytes follow, otherwise read following bytes
-   *    as VInt and reverse its value
-   */
   @Override
   public void init(ByteArrayRef bytes, int start, int length) {
-    data.set(bytes.getData(), start);
+    byte[] buffer = bytes.getData();
+    data.set(LazyBinaryUtils.readNativeLong(buffer, start),
+        LazyBinaryUtils.readNativeInt(buffer, start + Long.BYTES));
   }
 }

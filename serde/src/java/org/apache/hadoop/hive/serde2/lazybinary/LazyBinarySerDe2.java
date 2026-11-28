@@ -249,7 +249,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       IntObjectInspector ioi = (IntObjectInspector) objInspector;
       int v = ioi.get(obj);
-      LazyBinaryUtils.writeVInt(byteStream, v);
+      byteStream.appendNativeInt(v);
     }
   }
 
@@ -259,7 +259,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       LongObjectInspector loi = (LongObjectInspector) objInspector;
       long v = loi.get(obj);
-      LazyBinaryUtils.writeVLong(byteStream, v);
+      byteStream.appendNativeLong(v);
       return;
     }
   }
@@ -324,7 +324,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
       BytesWritable bw = baoi.getPrimitiveWritableObject(obj);
       int length = bw.getLength();
       if(!skipLengthPrefix){
-        LazyBinaryUtils.writeVInt(byteStream, length);
+        byteStream.appendNativeInt(length);
       } else {
         if (length == 0){
           throw new RuntimeException("LazyBinaryColumnarSerde cannot serialize a non-null zero "
@@ -350,7 +350,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       TimestampObjectInspector toi = (TimestampObjectInspector) objInspector;
       TimestampWritableV2 t = toi.getPrimitiveWritableObject(obj);
-      t.writeToByteStream(byteStream);
+      writeSecondsAndNanos(byteStream, t.getSeconds(), t.getNanos());
     }
   }
 
@@ -360,7 +360,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       HiveIntervalYearMonthWritable intervalYearMonth =
           ((HiveIntervalYearMonthObjectInspector) objInspector).getPrimitiveWritableObject(obj);
-      intervalYearMonth.writeToByteStream(byteStream);
+      byteStream.appendNativeInt(intervalYearMonth.getTotalMonths());
     }
   }
 
@@ -370,7 +370,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       HiveIntervalDayTimeWritable intervalDayTime =
           ((HiveIntervalDayTimeObjectInspector) objInspector).getPrimitiveWritableObject(obj);
-      intervalDayTime.writeToByteStream(byteStream);
+      writeSecondsAndNanos(byteStream, intervalDayTime.getTotalSeconds(), intervalDayTime.getNanos());
     }
   }
 
@@ -392,7 +392,7 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
     void serialize(RandomAccessOutput byteStream, Object obj, ObjectInspector objInspector,
                    boolean skipLengthPrefix, BooleanRef warnedOnceNullMapKey) {
       TimestampLocalTZWritable t = ((TimestampLocalTZObjectInspector) objInspector).getPrimitiveWritableObject(obj);
-      t.writeToByteStream(byteStream);
+      writeSecondsAndNanos(byteStream, t.getSeconds(), t.getNanos());
     }
   }
 
@@ -419,9 +419,9 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         byteStream.reserve(4);
         listStart = byteStream.getLength();
       }
-      // 2/ write the size of the list as a VInt
+      // 2/ write the element count
       int size = loi.getListLength(obj);
-      LazyBinaryUtils.writeVInt(byteStream, size);
+      byteStream.appendNativeInt(size);
 
       // 3/ write the null bytes
       byte nullByte = 0;
@@ -484,9 +484,9 @@ public class LazyBinarySerDe2 extends LazyBinarySerDe {
         mapStart = byteStream.getLength();
       }
 
-      // 2/ write the size of the map which is a VInt
+      // 2/ write the entry count
       int size = map.size();
-      LazyBinaryUtils.writeVInt(byteStream, size);
+      byteStream.appendNativeInt(size);
 
       // 3/ write the null bytes
       int b = 0;

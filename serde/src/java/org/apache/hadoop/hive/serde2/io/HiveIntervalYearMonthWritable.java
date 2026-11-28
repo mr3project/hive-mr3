@@ -69,6 +69,10 @@ public class HiveIntervalYearMonthWritable
     return new HiveIntervalYearMonth(intervalValue);
   }
 
+  public int getTotalMonths() {
+    return intervalValue.getTotalMonths();
+  }
+
   @Override
   public void readFields(DataInput in) throws IOException {
     // read totalMonths from DataInput

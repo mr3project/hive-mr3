@@ -21,12 +21,10 @@ import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.apache.hadoop.hive.serde2.lazy.ByteArrayRef;
-import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils.VInt;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.WritableDateObjectInspector;
 
 /**
- * A LazyBinaryObject that encodes a java.sql.Date in a VInt.
- *
+ * A LazyBinaryObject that stores epoch days as a native-endian int.
  */
 public class LazyBinaryDate extends
     LazyBinaryPrimitive<WritableDateObjectInspector, DateWritableV2> {
@@ -43,11 +41,6 @@ public class LazyBinaryDate extends
   }
 
   /**
-   * Reusable member for decoding integer.
-   */
-  VInt vInt = new LazyBinaryUtils.VInt();
-
-  /**
    * Initializes LazyBinaryDate object.
    * @param bytes
    * @param start
@@ -55,8 +48,7 @@ public class LazyBinaryDate extends
    */
   @Override
   public void init(ByteArrayRef bytes, int start, int length) {
-    LazyBinaryUtils.readVInt(bytes.getData(), start, vInt);
-    assert (length == vInt.length);
-    data.set(vInt.value);
+    assert length == Integer.BYTES;
+    data.set(LazyBinaryUtils.readNativeInt(bytes.getData(), start));
   }
 }

@@ -121,6 +121,12 @@ public class TimestampWritableV2 implements WritableComparable<TimestampWritable
     timestampEmpty = false;
   }
 
+  public void set(long seconds, int nanos) {
+    timestamp.setTimeInSeconds(seconds, nanos);
+    bytesEmpty = true;
+    timestampEmpty = false;
+  }
+
   public void set(TimestampWritableV2 t) {
     if (t.bytesEmpty) {
       set(t.getTimestamp());

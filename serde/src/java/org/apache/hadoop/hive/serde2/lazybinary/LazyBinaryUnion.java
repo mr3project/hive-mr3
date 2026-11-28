@@ -67,8 +67,6 @@
 
     byte tag;
 
-    final LazyBinaryUtils.VInt vInt = new LazyBinaryUtils.VInt();
-
     /**
      * Construct a LazyBinaryUnion object with an ObjectInspector.
      */
@@ -108,7 +106,7 @@
       tag = byteArr[start];
       field = LazyBinaryFactory.createLazyBinaryObject(uoi.getObjectInspectors().get(tag));
       //Check the union field's length and offset
-      LazyBinaryUtils.checkObjectByteInfo(uoi.getObjectInspectors().get(tag), byteArr, tagEnd, recordInfo, vInt);
+      LazyBinaryUtils.checkObjectByteInfo(uoi.getObjectInspectors().get(tag), byteArr, tagEnd, recordInfo);
       fieldStart = tagEnd + recordInfo.elementOffset;
       // Add 1 for tag
       fieldLength = recordInfo.elementSize;
