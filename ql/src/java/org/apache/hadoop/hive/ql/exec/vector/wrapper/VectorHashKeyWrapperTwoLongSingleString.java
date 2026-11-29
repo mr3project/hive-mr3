@@ -27,7 +27,7 @@ import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 public class VectorHashKeyWrapperTwoLongSingleString extends VectorHashKeyWrapperBase {
 
@@ -65,18 +65,11 @@ public class VectorHashKeyWrapperTwoLongSingleString extends VectorHashKeyWrappe
 
   public static int calculateHashCode(long longValue0, long longValue1, int nullMask,
       byte[] bytes, int start, int length) {
-    int longHash = 1;
-    longHash = 31 * longHash + (int) (longValue0 ^ (longValue0 >>> 32));
-    longHash = 31 * longHash + (int) (longValue1 ^ (longValue1 >>> 32));
-    int nullHash = 1;
-    nullHash = 31 * nullHash + ((nullMask & 1) != 0 ? 1231 : 1237);
-    nullHash = 31 * nullHash + ((nullMask & 2) != 0 ? 1231 : 1237);
-    nullHash = 31 * nullHash + ((nullMask & 4) != 0 ? 1231 : 1237);
-    int hash = 31 * longHash + nullHash;
-    if (length != -1) {
-      hash = Murmur3.IncrementalHash32.hash32(bytes, start, length, hash);
-    }
-    return hash;
+    long hash = FastHash.combine(FastHash.COMPOSITE_SEED, nullMask);
+    hash = FastHash.combine(hash, longValue0);
+    hash = FastHash.combine(hash, longValue1);
+    hash = hashStringField(hash, bytes, start, length);
+    return FastHash.finishComposite(hash);
   }
 
   @Override

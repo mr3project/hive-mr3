@@ -24,7 +24,7 @@ import org.apache.hadoop.hive.ql.exec.KeyWrapper;
 import org.apache.hadoop.hive.ql.exec.vector.VectorColumnSetInfo;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 import com.google.common.base.Preconditions;
 
@@ -34,8 +34,8 @@ public class VectorHashKeyWrapperSingleString extends VectorHashKeyWrapperSingle
   private int start0;
   private int length0;
 
-  private static final int nonNullHashcode = Arrays.hashCode(new boolean[] { false });
-  private static final int singleStringNullHashcode = Arrays.hashCode(new boolean[] { true });
+
+  private static final int NULL_HASH_CODE = FastHash.finishComposite(FastHash.combineNull(FastHash.COMPOSITE_SEED));
 
   private HashContext hashCtx;
 
@@ -53,11 +53,7 @@ public class VectorHashKeyWrapperSingleString extends VectorHashKeyWrapperSingle
   }
 
   public static int calculateHashCode(boolean isNull, byte[] bytes, int start, int length) {
-    int hash = isNull ? singleStringNullHashcode : nonNullHashcode;
-    if (length != -1) {
-      hash = Murmur3.IncrementalHash32.hash32(bytes, start, length, hash);
-    }
-    return hash;
+    return isNull ? NULL_HASH_CODE : FastHash.hashBytes(bytes, start, length);
   }
 
   @Override

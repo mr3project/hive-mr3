@@ -24,7 +24,7 @@ import org.apache.hadoop.hive.ql.exec.KeyWrapper;
 import org.apache.hadoop.hive.ql.exec.vector.VectorColumnSetInfo;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 import com.google.common.base.Preconditions;
 
@@ -37,11 +37,6 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
   private byte[] bytes1;
   private int start1;
   private int length1;
-
-  private static final int nonNullHashcode = Arrays.hashCode(new boolean[] { false, false });
-  private static final int null0Hashcode = Arrays.hashCode(new boolean[] { true, false });
-  private static final int null1Hashcode = Arrays.hashCode(new boolean[] { false, true });
-  private static final int twoNullHashcode = Arrays.hashCode(new boolean[] { true, true });
 
   private HashContext hashCtx;
 
@@ -65,27 +60,10 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
   public static int calculateHashCode(int nullMask,
       byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1,
       HashContext hashCtx) {
-    int hash;
-    if (nullMask != 0) {
-      hash = nullMask == 3 ? twoNullHashcode : nullMask == 1 ? null0Hashcode : null1Hashcode;
-    } else {
-      hash = nonNullHashcode;
-    }
-
-    Murmur3.IncrementalHash32 bytesHash = null;
-    if (length0 != -1) {
-      bytesHash = HashContext.getBytesHash(hashCtx);
-      bytesHash.start(hash);
-      bytesHash.add(bytes0, start0, length0);
-    }
-    if (length1 != -1) {
-      if (bytesHash == null) {
-        bytesHash = HashContext.getBytesHash(hashCtx);
-        bytesHash.start(hash);
-      }
-      bytesHash.add(bytes1, start1, length1);
-    }
-    return bytesHash == null ? hash : bytesHash.end();
+    long hash = FastHash.COMPOSITE_SEED;
+    hash = hashStringField(hash, bytes0, start0, (nullMask & 1) != 0 ? -1 : length0);
+    hash = hashStringField(hash, bytes1, start1, (nullMask & 2) != 0 ? -1 : length1);
+    return FastHash.finishComposite(hash);
   }
 
   @Override

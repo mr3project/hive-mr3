@@ -27,7 +27,7 @@ import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 import com.google.common.base.Preconditions;
 
@@ -74,26 +74,11 @@ public class VectorHashKeyWrapperSingleLongTwoString extends VectorHashKeyWrappe
   public static int calculateHashCode(long longValue, int nullMask,
       byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1,
       HashContext hashCtx) {
-    int hash = 31 + (int) (longValue ^ (longValue >>> 32));
-    int nullsHash = 1;
-    nullsHash = 31 * nullsHash + ((nullMask & 1) != 0 ? 1231 : 1237);
-    nullsHash = 31 * nullsHash + ((nullMask & 2) != 0 ? 1231 : 1237);
-    nullsHash = 31 * nullsHash + ((nullMask & 4) != 0 ? 1231 : 1237);
-    hash = 31 * hash + nullsHash;
-    Murmur3.IncrementalHash32 bytesHash = null;
-    if (length0 != -1) {
-      bytesHash = HashContext.getBytesHash(hashCtx);
-      bytesHash.start(hash);
-      bytesHash.add(bytes0, start0, length0);
-    }
-    if (length1 != -1) {
-      if (bytesHash == null) {
-        bytesHash = HashContext.getBytesHash(hashCtx);
-        bytesHash.start(hash);
-      }
-      bytesHash.add(bytes1, start1, length1);
-    }
-    return bytesHash == null ? hash : bytesHash.end();
+    long hash = FastHash.combine(FastHash.COMPOSITE_SEED, nullMask);
+    hash = FastHash.combine(hash, longValue);
+    hash = hashStringField(hash, bytes0, start0, length0);
+    hash = hashStringField(hash, bytes1, start1, length1);
+    return FastHash.finishComposite(hash);
   }
 
   @Override

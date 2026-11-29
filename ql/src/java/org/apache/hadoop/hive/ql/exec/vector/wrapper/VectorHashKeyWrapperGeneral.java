@@ -20,7 +20,7 @@ package org.apache.hadoop.hive.ql.exec.vector.wrapper;
 
 import org.apache.hadoop.hive.ql.exec.KeyWrapper;
 import org.apache.hadoop.hive.serde2.io.DateWritableV2;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 import java.sql.Date;
 import java.sql.Timestamp;
@@ -113,63 +113,30 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
 
   @Override
   public void setHashKey() {
-    // compute locally and assign
-    int hash = Arrays.hashCode(longValues) ^
-        Arrays.hashCode(doubleValues) ^
-        Arrays.hashCode(isNull);
+    hashcode = calculateHashCode(longValues, doubleValues, decimalValues, timestampValues, intervalDayTimeValues,
+        byteValues, byteStarts, byteLengths, isNull, 0, 1);
+  }
 
-    for (int i = 0; i < decimalValues.length; i++) {
-      // Use the new faster hash code since we are hashing memory objects.
-      hash ^= decimalValues[i].newFasterHashCode();
+  static int calculateHashCode(long[] longs, double[] doubles, HiveDecimalWritable[] decimals,
+      Timestamp[] timestamps, HiveIntervalDayTime[] intervals, byte[][] strings, int[] starts, int[] lengths,
+      boolean[] nulls, int row, int stride) {
+    // Non-string null slots contain the canonical values used by equality.
+    long hash = hashNullFlags(FastHash.COMPOSITE_SEED, nulls, row, stride);
+    hash = hashLongFields(hash, longs, row, stride);
+    for (int index = row; index < doubles.length; index += stride) {
+      hash = FastHash.combine(hash, Double.doubleToLongBits(doubles[index]));
     }
-
-    for (int i = 0; i < timestampValues.length; i++) {
-      hash ^= timestampValues[i].hashCode();
+    for (int index = row; index < decimals.length; index += stride) {
+      hash = FastHash.combine(hash, decimals[index].newFasterHashCode());
     }
-
-    for (int i = 0; i < intervalDayTimeValues.length; i++) {
-      hash ^= intervalDayTimeValues[i].hashCode();
+    for (int index = row; index < timestamps.length; index += stride) {
+      hash = FastHash.combine(hash, timestamps[index].hashCode());
     }
-
-    // This code, with branches and all, is not executed if there are no string keys.
-    Murmur3.IncrementalHash32 bytesHash = null;
-    int pendingIndex = -1;
-    boolean hasNonNull = false;
-    for (int i = 0; i < byteValues.length; ++i) {
-      /*
-       *  Hashing the string is potentially expensive so is better to branch.
-       *  Additionally not looking at values for nulls allows us not reset the values.
-       */
-      if (byteLengths[i] == -1) {
-        continue;
-      }
-      hasNonNull = true;
-      if (byteLengths[i] > 0) {
-        // Keep the last nonempty string for addAndEnd; empty strings contribute no bytes.
-        if (pendingIndex != -1) {
-          if (bytesHash == null) {
-            bytesHash = HashContext.getBytesHash(hashCtx);
-            bytesHash.start(hash);
-          }
-          bytesHash.add(
-              byteValues[pendingIndex], byteStarts[pendingIndex], byteLengths[pendingIndex]);
-        }
-        pendingIndex = i;
-      }
+    for (int index = row; index < intervals.length; index += stride) {
+      hash = FastHash.combine(hash, intervals[index].hashCode());
     }
-    if (bytesHash != null) {
-      hash = bytesHash.addAndEnd(
-          byteValues[pendingIndex], byteStarts[pendingIndex], byteLengths[pendingIndex]);
-    } else if (pendingIndex != -1) {
-      hash = Murmur3.IncrementalHash32.hash32(
-          byteValues[pendingIndex], byteStarts[pendingIndex], byteLengths[pendingIndex], hash);
-    } else if (hasNonNull) {
-      // Non-null empty strings still finalize the seeded XXHash32 value.
-      bytesHash = HashContext.getBytesHash(hashCtx);
-      bytesHash.start(hash);
-      hash = bytesHash.end();
-    }
-    this.hashcode = hash;
+    hash = hashStringFields(hash, strings, starts, lengths, row, stride);
+    return FastHash.finishComposite(hash);
   }
 
   @Override

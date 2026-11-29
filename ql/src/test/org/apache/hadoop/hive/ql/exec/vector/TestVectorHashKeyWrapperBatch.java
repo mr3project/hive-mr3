@@ -1219,8 +1219,8 @@ public class TestVectorHashKeyWrapperBatch {
     }
     generalWrapper.setHashKey();
 
-    if (!(longWrapper instanceof VectorHashKeyWrapperGeneralLongString) &&
-        !(longWrapper instanceof VectorHashKeyWrapperLongStringRowView)) {
+    if (longWrapper instanceof VectorHashKeyWrapperGeneralLongString ||
+        longWrapper instanceof VectorHashKeyWrapperLongStringRowView) {
       assertEquals(generalWrapper.hashCode(), longWrapper.hashCode());
     }
     for (int i = 0; i < longCount; i++) {
@@ -1246,8 +1246,8 @@ public class TestVectorHashKeyWrapperBatch {
     }
     generalWrapper.setHashKey();
 
-    if (!(stringWrapper instanceof VectorHashKeyWrapperGeneralLongString) &&
-        !(stringWrapper instanceof VectorHashKeyWrapperLongStringRowView)) {
+    if (stringWrapper instanceof VectorHashKeyWrapperGeneralLongString ||
+        stringWrapper instanceof VectorHashKeyWrapperLongStringRowView) {
       assertEquals(generalWrapper.hashCode(), stringWrapper.hashCode());
     }
     for (int i = 0; i < stringCount; i++) {
