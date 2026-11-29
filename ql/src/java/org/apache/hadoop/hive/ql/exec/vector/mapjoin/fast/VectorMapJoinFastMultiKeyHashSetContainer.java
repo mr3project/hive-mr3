@@ -28,7 +28,7 @@ import org.apache.hadoop.hive.ql.exec.vector.mapjoin.hashtable.VectorMapJoinNonM
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.io.BytesWritable;
 
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,7 +64,7 @@ public class VectorMapJoinFastMultiKeyHashSetContainer
     byte[] keyBytes = currentKey.getBytesRaw();
     int keyOffset = currentKey.getOffset();
     int keyLength = currentKey.getLength();
-    return HashCodeUtil.murmurHash(keyBytes, keyOffset, keyLength);
+    return FastHash.hashBytes(keyBytes, keyOffset, keyLength);
   }
 
   @Override
@@ -121,7 +121,7 @@ public class VectorMapJoinFastMultiKeyHashSetContainer
   @Override
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashSetResult hashSetResult) throws IOException {
-    long hashCode = HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength);
+    long hashCode = FastHash.hashBytes(keyBytes, keyStart, keyLength);
     return vectorMapJoinFastMultiKeyHashSets[((int) hashCode >>> partitionShift) & partitionMask]
         .contains(keyBytes, keyStart, keyLength, hashSetResult, hashCode);
   }

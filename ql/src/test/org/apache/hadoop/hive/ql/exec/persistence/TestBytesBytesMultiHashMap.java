@@ -29,6 +29,7 @@ import org.apache.hadoop.hive.serde2.ByteStream.RandomAccessOutput;
 import org.apache.hadoop.hive.serde2.lazybinary.LazyBinaryUtils;
 import org.apache.hadoop.hive.serde2.SerDeException;
 import org.apache.hadoop.hive.serde2.WriteBuffers;
+import org.apache.hive.common.util.FastHash;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -36,6 +37,26 @@ public class TestBytesBytesMultiHashMap {
   private static final float LOAD_FACTOR = 0.75f;
   private static final int CAPACITY = 8;
   private static final int WB_SIZE = 128; // Make sure we cross some buffer boundaries...
+
+  @Test
+  public void testWriteBufferHashMatchesArrayAndAdvancesPosition() {
+    byte[] bytes = new byte[3 * WB_SIZE + 5];
+    new Random(42).nextBytes(bytes);
+    WriteBuffers buffers = new WriteBuffers(WB_SIZE, bytes.length + WB_SIZE);
+    buffers.write(bytes);
+    WriteBuffers.Position position = new WriteBuffers.Position();
+    for (int offset : new int[] {1, WB_SIZE - 1, WB_SIZE, WB_SIZE + 3}) {
+      for (int length : new int[] {0, 1, 15, WB_SIZE - 1, WB_SIZE, 2 * WB_SIZE + 1}) {
+        int expected = FastHash.hashBytes(bytes, offset, length);
+        buffers.setReadPoint(offset, position);
+        assertEquals(expected, buffers.hashCode(bytes, offset, length));
+        assertEquals(expected, buffers.hashCode(length, position));
+        assertEquals(offset + length, buffers.getReadPoint(position));
+        assertEquals(expected, buffers.unsafeHashCode(offset, length));
+        assertEquals(offset + length, buffers.getUnsafeReadPoint());
+      }
+    }
+  }
 
   @Test
   public void testCapacityValidation() {

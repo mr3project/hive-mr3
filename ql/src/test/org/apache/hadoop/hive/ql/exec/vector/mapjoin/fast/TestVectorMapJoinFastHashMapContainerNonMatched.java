@@ -28,6 +28,7 @@ import org.apache.hadoop.hive.serde2.ByteStream;
 import org.apache.hadoop.hive.serde2.binarysortable.fast.BinarySortableSerializeWrite;
 import org.apache.hadoop.io.BytesWritable;
 import org.apache.hadoop.io.Text;
+import org.apache.hive.common.util.FastHash;
 import org.apache.hive.common.util.HashCodeUtil;
 import org.junit.Test;
 
@@ -68,7 +69,7 @@ public class TestVectorMapJoinFastHashMapContainerNonMatched {
 
   private long getHashCode(String key) {
     Text keyWritable = new Text(key);
-    return HashCodeUtil.murmurHash(keyWritable.getBytes(), 0, keyWritable.getLength());
+    return FastHash.hashBytes(keyWritable.getBytes(), 0, keyWritable.getLength());
   }
 
   private BytesWritable serializeString(String value, Properties properties) throws Exception {
@@ -107,7 +108,7 @@ public class TestVectorMapJoinFastHashMapContainerNonMatched {
   }
 
   private long getHashCode(BytesWritable key) {
-    return HashCodeUtil.murmurHash(key.getBytes(), 0, key.getLength());
+    return FastHash.hashBytes(key.getBytes(), 0, key.getLength());
   }
 
   private void addToHashMap(

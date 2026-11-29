@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import org.apache.hadoop.hive.common.MemoryEstimate;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
 import org.apache.hadoop.hive.serde2.ByteStream.RandomAccessOutput;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.apache.tez.util.FastByteComparisons;
 
 import static org.apache.tez.util.FastByteComparisons.BYTE_ARRAY_BASE_OFFSET;
@@ -133,7 +133,7 @@ public final class WriteBuffers implements RandomAccessOutput, MemoryEstimate {
 
   public int hashCode(int length, Position readPos) {
     if (isAllInOneReadBuffer(length, readPos)) {
-      int result = HashCodeUtil.murmurHash(readPos.buffer, readPos.offset, length);
+      int result = FastHash.hashBytes(readPos.buffer, readPos.offset, length);
       readPos.offset += length;
       return result;
     }
@@ -148,7 +148,7 @@ public final class WriteBuffers implements RandomAccessOutput, MemoryEstimate {
       readPos.offset += toRead;
       destOffset += toRead;
     }
-    return HashCodeUtil.murmurHash(bytes, 0, bytes.length);
+    return FastHash.hashBytes(bytes, 0, bytes.length);
   }
 
   private byte readNextByte(Position readPos) {
@@ -177,7 +177,7 @@ public final class WriteBuffers implements RandomAccessOutput, MemoryEstimate {
   }
 
   public int hashCode(byte[] key, int offset, int length) {
-    return HashCodeUtil.murmurHash(key, offset, length);
+    return FastHash.hashBytes(key, offset, length);
   }
 
   private void setByte(long offset, byte value) {

@@ -59,7 +59,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hadoop.io.BytesWritable;
 import org.apache.hadoop.io.Writable;
 import org.apache.hive.common.util.BloomFilter;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -994,7 +994,7 @@ public class HybridHashTableContainer
      *        the evaluation for this big table row will be postponed.
      */
     public JoinUtil.JoinResult setFromOutput(Output output) throws HiveException {
-      int keyHash = HashCodeUtil.murmurHash(output.getData(), 0, output.getLength());
+      int keyHash = FastHash.hashBytes(output.getData(), 0, output.getLength());
 
       if (bloom1 != null && !bloom1.testLong(keyHash)) {
         /*
@@ -1028,7 +1028,7 @@ public class HybridHashTableContainer
     }
 
     public JoinUtil.JoinResult setFromOutput(Output output, MatchTracker matchTracker) {
-      int keyHash = HashCodeUtil.murmurHash(output.getData(), 0, output.getLength());
+      int keyHash = FastHash.hashBytes(output.getData(), 0, output.getLength());
 
       if (bloom1 != null && !bloom1.testLong(keyHash)) {
         /*
@@ -1186,7 +1186,7 @@ public class HybridHashTableContainer
     public JoinUtil.JoinResult setDirect(byte[] bytes, int offset, int length,
         BytesBytesMultiHashMap.Result hashMapResult, MatchTracker matchTracker) {
 
-      int keyHash = HashCodeUtil.murmurHash(bytes, offset, length);
+      int keyHash = FastHash.hashBytes(bytes, offset, length);
       partitionId = keyHash & (hashPartitions.length - 1);
 
       if (bloom1 != null && !bloom1.testLong(keyHash)) {

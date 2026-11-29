@@ -31,7 +31,7 @@ import org.apache.hadoop.hive.serde2.binarysortable.fast.BinarySortableDeseriali
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.io.BytesWritable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -94,7 +94,7 @@ public class VectorMapJoinFastStringHashMultiSetContainer extends VectorMapJoinF
       throw new HiveException("DeserializeRead details: " +
           keyBinarySortableDeserializeRead.getDetailedReadPositionString(), e);
     }
-    return HashCodeUtil.murmurHash(
+    return FastHash.hashBytes(
         keyBinarySortableDeserializeRead.currentBytes,
         keyBinarySortableDeserializeRead.currentBytesStart,
         keyBinarySortableDeserializeRead.currentBytesLength);
@@ -140,7 +140,7 @@ public class VectorMapJoinFastStringHashMultiSetContainer extends VectorMapJoinF
   @Override
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashMultiSetResult hashMultiSetResult) throws IOException {
-    long hashCode = HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength);
+    long hashCode = FastHash.hashBytes(keyBytes, keyStart, keyLength);
     return vectorMapJoinFastStringHashMultiSets[((int) hashCode >>> partitionShift) & partitionMask].contains(keyBytes, keyStart, keyLength,
         hashMultiSetResult, hashCode);
   }

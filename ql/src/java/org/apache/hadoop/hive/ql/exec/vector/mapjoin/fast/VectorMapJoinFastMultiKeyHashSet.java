@@ -24,7 +24,7 @@ import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.io.BytesWritable;
 
 import com.google.common.annotations.VisibleForTesting;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 
 /*
  * An multi-key hash set optimized for vector map join.
@@ -44,7 +44,7 @@ public class VectorMapJoinFastMultiKeyHashSet
       testKeyBytesWritable = new BytesWritable();
     }
     testKeyBytesWritable.set(currentKey, 0, currentKey.length);
-    long hashCode = HashCodeUtil.murmurHash(currentKey, 0, currentKey.length);
+    long hashCode = FastHash.hashBytes(currentKey, 0, currentKey.length);
     putRow(hashCode, testKeyBytesWritable, null);
   }
 
