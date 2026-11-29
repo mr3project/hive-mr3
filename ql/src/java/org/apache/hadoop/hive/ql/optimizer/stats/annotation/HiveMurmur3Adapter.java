@@ -15,71 +15,58 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-  
+
 package org.apache.hadoop.hive.ql.optimizer.stats.annotation;
 
-import java.nio.ByteBuffer;
 import org.apache.hadoop.hive.common.type.HiveDecimal;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
-import org.apache.hadoop.hive.serde2.io.DateWritable;
+import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorUtils;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 /**
-* This class could be used to map Hive values type to Murmur3 hash values.
-*/
+ * Hashes Hive constants using the same FastHash representations as HyperLogLog column statistics.
+ */
 public class HiveMurmur3Adapter {
 
-  private PrimitiveCategory type;
-  private PrimitiveObjectInspector inputOI;
+  private final PrimitiveCategory type;
+  private final PrimitiveObjectInspector inputOI;
 
   public HiveMurmur3Adapter(PrimitiveObjectInspector oi) throws HiveException {
-    this.inputOI = oi;
+    inputOI = oi;
     type = oi.getTypeInfo().getPrimitiveCategory();
   }
 
-  private final ByteBuffer LONG_BUFFER = ByteBuffer.allocate(Long.BYTES);
-
+  /** Returns the hash to add to a HyperLogLog sketch. */
   public long murmur3(Object objVal) throws HiveException {
-    Object p = objVal;
     switch (type) {
       case BYTE:
       case SHORT:
       case INT:
       case LONG:
-      case TIMESTAMP: {
-        long val = PrimitiveObjectInspectorUtils.getLong(objVal, inputOI);
-        LONG_BUFFER.putLong(0, val);
-        return Murmur3.hash64(LONG_BUFFER.array());
-      }
+      case TIMESTAMP:
+        return FastHash.hashLongBigEndian64(PrimitiveObjectInspectorUtils.getLong(objVal, inputOI));
       case FLOAT:
-      case DOUBLE: {
-        double val = PrimitiveObjectInspectorUtils.getDouble(objVal, inputOI);
-        LONG_BUFFER.putDouble(0, val);
-        return Murmur3.hash64(LONG_BUFFER.array());
-      }
+      case DOUBLE:
+        return hashDouble(PrimitiveObjectInspectorUtils.getDouble(objVal, inputOI));
       case STRING:
       case CHAR:
-      case VARCHAR: {
-        String val = PrimitiveObjectInspectorUtils.getString(objVal, inputOI);
-        return Murmur3.hash64(val.getBytes());
-      }
-      case DECIMAL: {
-          HiveDecimal decimal = PrimitiveObjectInspectorUtils.getHiveDecimal(p, inputOI);
-          LONG_BUFFER.putDouble(0, decimal.doubleValue());
-          return Murmur3.hash64(LONG_BUFFER.array());
-        }
+      case VARCHAR:
+        return FastHash.hashBytes64(PrimitiveObjectInspectorUtils.getString(objVal, inputOI).getBytes());
+      case DECIMAL:
+        HiveDecimal decimal = PrimitiveObjectInspectorUtils.getHiveDecimal(objVal, inputOI);
+        return hashDouble(decimal.doubleValue());
       case DATE:
-          DateWritable v = new DateWritable((DateWritable) inputOI.getPrimitiveWritableObject(p));
-          int days = v.getDays();
-          LONG_BUFFER.putLong(0, days);
-          return Murmur3.hash64(LONG_BUFFER.array());
-      case BOOLEAN:
-      case BINARY:
+        DateWritableV2 date = (DateWritableV2) inputOI.getPrimitiveWritableObject(objVal);
+        return FastHash.hashLongBigEndian64(date.getDays());
       default:
         throw new HiveException("type: " + type + " is not supported");
     }
+  }
+
+  private static long hashDouble(double value) {
+    return FastHash.hashLongBigEndian64(Double.doubleToLongBits(value));
   }
 }

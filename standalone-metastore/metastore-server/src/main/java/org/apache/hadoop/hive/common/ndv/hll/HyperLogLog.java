@@ -27,7 +27,7 @@ import java.util.TreeMap;
 import org.apache.hadoop.hive.common.ndv.NumDistinctValueEstimator;
 import org.apache.hadoop.hive.common.type.HiveDecimal;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 import com.google.common.annotations.VisibleForTesting;
 
@@ -56,11 +56,13 @@ import com.google.common.annotations.VisibleForTesting;
  *          range values. <i>Default: true</i>
  *
  * </pre>
+ *
+ * Regenerate older Hive-MR3 sketches before merging with sketches built using FastHash.
  */
 public class HyperLogLog implements NumDistinctValueEstimator {
   private final static int DEFAULT_HASH_BITS = 64;
-  private final static long HASH64_ZERO = Murmur3.hash64(new byte[] {0});
-  private final static long HASH64_ONE = Murmur3.hash64(new byte[] {1});
+  private final static long HASH64_ZERO = FastHash.hashByte64((byte) 0);
+  private final static long HASH64_ONE = FastHash.hashByte64((byte) 1);
 
   public enum EncodingType {
     SPARSE, DENSE
@@ -207,35 +209,35 @@ public class HyperLogLog implements NumDistinctValueEstimator {
   }
 
   public void addByte(byte val) {
-    add(Murmur3.hash64(new byte[] {val}));
+    add(FastHash.hashByte64(val));
   }
 
   public void addBytes(byte[] val) {
-    add(Murmur3.hash64(val));
+    add(FastHash.hashBytes64(val));
   }
 
   public void addShort(short val) {
-    add(Murmur3.hash64(val));
+    addLong(val);
   }
 
   public void addInt(int val) {
-    add(Murmur3.hash64(val));
+    addLong(val);
   }
 
   public void addLong(long val) {
-    add(Murmur3.hash64(val));
+    add(FastHash.hashLongBigEndian64(val));
   }
 
   public void addFloat(float val) {
-    add(Murmur3.hash64(Float.floatToIntBits(val)));
+    addLong(Float.floatToIntBits(val));
   }
 
   public void addDouble(double val) {
-    add(Murmur3.hash64(Double.doubleToLongBits(val)));
+    addLong(Double.doubleToLongBits(val));
   }
 
   public void addChar(char val) {
-    add(Murmur3.hash64((short)val));
+    addLong((short) val);
   }
 
   /**
@@ -244,15 +246,15 @@ public class HyperLogLog implements NumDistinctValueEstimator {
    *          - input string
    */
   public void addString(String val) {
-    add(Murmur3.hash64(val.getBytes()));
+    add(FastHash.hashBytes64(val.getBytes()));
   }
 
   public void addBytes(byte[] value, int offset, int length) {
-    add(Murmur3.hash64(value, offset, length));
+    add(FastHash.hashBytes64(value, offset, length));
   }
 
   public void addString(String val, Charset charset) {
-    add(Murmur3.hash64(val.getBytes(charset)));
+    add(FastHash.hashBytes64(val.getBytes(charset)));
   }
 
   public void add(long hashcode) {

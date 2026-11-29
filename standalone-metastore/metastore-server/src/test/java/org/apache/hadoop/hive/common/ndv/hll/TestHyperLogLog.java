@@ -17,8 +17,12 @@
  */
 package org.apache.hadoop.hive.common.ndv.hll;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 
 import org.apache.hadoop.hive.common.ndv.hll.HyperLogLog.EncodingType;
 import org.apache.hadoop.hive.metastore.annotation.MetastoreUnitTest;
@@ -30,6 +34,36 @@ public class TestHyperLogLog {
   // 5% tolerance for estimated count
   private float longRangeTolerance = 5.0f;
   private float shortRangeTolerance = 2.0f;
+
+  @Test
+  public void testPrimitiveAndSerializedValuesShareHashes() {
+    HyperLogLog typed = HyperLogLog.builder().build();
+    typed.addBoolean(true);
+    typed.addBoolean(false);
+    typed.addByte((byte) -1);
+    typed.addShort(Short.MIN_VALUE);
+    typed.addInt(Integer.MIN_VALUE);
+    typed.addLong(Long.MAX_VALUE);
+    typed.addFloat(-0.0f);
+    typed.addDouble(Double.NaN);
+    typed.addChar('é');
+    typed.addString("café", StandardCharsets.UTF_8);
+
+    HyperLogLog bytes = HyperLogLog.builder().build();
+    bytes.addBytes(new byte[] {1});
+    bytes.addBytes(new byte[] {0});
+    bytes.addBytes(new byte[] {-1});
+    ByteBuffer buffer = ByteBuffer.allocate(Long.BYTES);
+    for (long value : new long[] {Short.MIN_VALUE, Integer.MIN_VALUE, Long.MAX_VALUE,
+        Float.floatToIntBits(-0.0f), Double.doubleToLongBits(Double.NaN), 'é'}) {
+      buffer.putLong(0, value);
+      bytes.addBytes(buffer.array());
+    }
+    byte[] padded = "_café_".getBytes(StandardCharsets.UTF_8);
+    bytes.addBytes(padded, 1, padded.length - 2);
+    assertArrayEquals(typed.serialize(), bytes.serialize());
+    assertArrayEquals(typed.serialize(), typed.deserialize(typed.serialize()).serialize());
+  }
 
   @Test(expected = IllegalArgumentException.class)
   public void testHLLDenseMerge() {

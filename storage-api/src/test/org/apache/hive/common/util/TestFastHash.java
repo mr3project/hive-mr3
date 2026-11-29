@@ -73,7 +73,10 @@ public class TestFastHash {
 
     ByteBuffer buffer = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN);
     long[] values = {0L, -1L, 1L, Long.MIN_VALUE, Long.MAX_VALUE, 1L << 32, 1L << 48};
+    ByteBuffer bigEndian = ByteBuffer.allocate(Long.BYTES).order(ByteOrder.BIG_ENDIAN);
     for (long first : values) {
+      bigEndian.putLong(0, first);
+      assertEquals(FastHash.hashBytes64(bigEndian.array()), FastHash.hashLongBigEndian64(first));
       assertEquals((int) FastHash.hashLong64(first), FastHash.hashLong(first));
       for (long second : values) {
         checkLongPair(buffer, first, second);

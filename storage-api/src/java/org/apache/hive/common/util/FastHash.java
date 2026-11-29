@@ -107,6 +107,12 @@ public final class FastHash {
     return (int) finish(value0 ^ 16, value1, DEFAULT_SEED ^ 16, 16);
   }
 
+  /** Equivalent to hashing the eight-byte big-endian representation of the long. */
+  public static long hashLongBigEndian64(long value) {
+    long littleEndian = Long.reverseBytes(value);
+    return finish(littleEndian ^ 8, littleEndian, DEFAULT_SEED ^ 8, 8);
+  }
+
   /** Equivalent to hashing a one-byte array. */
   public static long hashByte64(byte value) {
     return hashShortBytes(value, value, value, DEFAULT_SEED, 1);
