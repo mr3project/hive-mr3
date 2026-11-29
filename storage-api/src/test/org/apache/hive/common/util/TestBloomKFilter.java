@@ -38,6 +38,30 @@ public class TestBloomKFilter {
   // bloom-1 is known to have higher fpp, to make tests pass give room for another 3%
   private final double deltaError = 0.03;
 
+  @Test
+  public void testByteSlicesAndNumericValuesAfterSerialization() throws Exception {
+    BloomKFilter filter = BloomKFilter.build(100);
+    filter.addBytes(null, -1, -1);
+    filter.addBytes(new byte[] {1, 2, 3, 4}, 1, 2);
+    filter.addBytes(new byte[] {5}, 1, 0);
+    filter.addLong(0L);
+    filter.addLong(Long.MIN_VALUE);
+    filter.addDouble(-0.0);
+    filter.addByte((byte) -3);
+    filter.addInt(Integer.MIN_VALUE);
+    ByteArrayOutputStream serialized = new ByteArrayOutputStream();
+    BloomKFilter.serialize(serialized, filter);
+    BloomKFilter restored = BloomKFilter.deserialize(new ByteArrayInputStream(serialized.toByteArray()));
+    assertTrue(restored.testBytes(null, -1, -1));
+    assertTrue(restored.test(new byte[] {2, 3}));
+    assertTrue(restored.test(new byte[0]));
+    assertTrue(restored.testLong(0L));
+    assertTrue(restored.testLong(Long.MIN_VALUE));
+    assertTrue(restored.testDouble(-0.0));
+    assertTrue(restored.test(new byte[] {-3}));
+    assertTrue(restored.testLong(Integer.MIN_VALUE));
+  }
+
   @Test(expected = IllegalArgumentException.class)
   public void testBloomIllegalArg1() {
     BloomKFilter bf = BloomKFilter.build(0);

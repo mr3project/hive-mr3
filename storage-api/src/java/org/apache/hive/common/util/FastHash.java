@@ -66,6 +66,8 @@ public final class FastHash {
   private static final long SEC7 = 0xaaaaaaaaaaaaaaaaL;
   private static final long DEFAULT_SEED = mix(SEC2, SEC1);
 
+  static final long NULL_HASH64 = 2862933555777941757L;
+
   public static final long COMPOSITE_SEED = 0x9e3779b97f4a7c15L;
 
   private FastHash() {
