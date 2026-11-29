@@ -43,6 +43,10 @@ public abstract class VectorHashKeyWrapperBase extends KeyWrapper {
     return length == -1 ? FastHash.combineNull(hash) : FastHash.combine(hash, FastHash.hashBytes64(bytes, start, length));
   }
 
+  static long hashLongField(long hash, long value, boolean isNull) {
+    return isNull ? FastHash.combineNull(hash) : FastHash.combine(hash, value);
+  }
+
   static long hashLongFields(long hash, long[] values, int row, int stride) {
     for (int index = row; index < values.length; index += stride) {
       hash = FastHash.combine(hash, values[index]);

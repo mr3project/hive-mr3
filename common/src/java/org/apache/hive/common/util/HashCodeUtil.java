@@ -34,11 +34,11 @@ public class HashCodeUtil {
   }
 
   public static int calculateTwoLongHashCode(long l0, long l1) {
-    return Murmur3.hash32(l0, l1);
+    return FastHash.hashTwoLongs(l0, l1);
   }
 
   public static int calculateLongHashCode(long key) {
-    return Murmur3.hash32(key);
+    return FastHash.hashLong(key);
   }
 
   public static void calculateLongArrayHashCodes(long[] longs, int[] hashCodes, final int count) {

@@ -20,6 +20,7 @@ package org.apache.hadoop.hive.ql.exec.vector.wrapper;
 
 import org.apache.hadoop.hive.ql.exec.KeyWrapper;
 import org.apache.hadoop.hive.ql.exec.vector.VectorColumnSetInfo;
+import org.apache.hive.common.util.FastHash;
 import org.apache.hive.common.util.HashCodeUtil;
 
 public final class VectorHashKeyWrapperTwoLong extends VectorHashKeyWrapperTwoBase {
@@ -40,14 +41,12 @@ public final class VectorHashKeyWrapperTwoLong extends VectorHashKeyWrapperTwoBa
   }
 
   public static int calculateHashCode(long longValue0, long longValue1, int nullMask) {
-    if (nullMask != 0) {
-      return nullMask == 3 ? twoNullHashcode :
-          ((nullMask & 1) != 0 ?
-              null0Hashcode ^ HashCodeUtil.calculateLongHashCode(longValue1) :
-              HashCodeUtil.calculateLongHashCode(longValue0) ^ null1Hashcode);
-    } else {
+    if (nullMask == 0) {
       return HashCodeUtil.calculateTwoLongHashCode(longValue0, longValue1);
     }
+    long hash = hashLongField(FastHash.COMPOSITE_SEED, longValue0, (nullMask & 1) != 0);
+    hash = hashLongField(hash, longValue1, (nullMask & 2) != 0);
+    return FastHash.finishComposite(hash);
   }
 
   @Override

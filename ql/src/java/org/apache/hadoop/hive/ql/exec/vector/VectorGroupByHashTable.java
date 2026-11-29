@@ -114,10 +114,6 @@ abstract class VectorGroupByHashTable {
     }
   }
 
-  protected static int spreadHash(int hashCode) {
-    return hashCode ^ (hashCode >>> 16);
-  }
-
   protected final void linkEntry(int slot, int hashCode,
       VectorAggregationBufferRow value) {
     assert value != null && values[slot] == null;
