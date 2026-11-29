@@ -185,7 +185,7 @@ final class VectorGroupByLongTwoStringHashTable extends VectorGroupByHashTable {
     assert ((nullMask & (1 << stringKeyIndex0)) != 0) == (length0 == -1);
     assert ((nullMask & (1 << stringKeyIndex1)) != 0) == (length1 == -1);
     assert hashCode == spreadHash(VectorHashKeyWrapperSingleLongTwoString.calculateHashCode(
-        key, nullMask, bytes0, start0, length0, bytes1, start1, length1, null));
+        key, nullMask, bytes0, start0, length0, bytes1, start1, length1));
     int bucket = hashCode & (buckets.length - 1);
     for (int ref = buckets[bucket]; ref != 0; ref = next[ref - 1]) {
       int slot = ref - 1;
@@ -256,7 +256,7 @@ final class VectorGroupByLongTwoStringHashTable extends VectorGroupByHashTable {
     byte[] bytes1 = stringKeys[stringOffset + 1];
     return VectorHashKeyWrapperSingleLongTwoString.calculateHashCode(keys[slot], nullMasks[slot],
         bytes0, 0, bytes0 == null ? -1 : bytes0.length,
-        bytes1, 0, bytes1 == null ? -1 : bytes1.length, null);
+        bytes1, 0, bytes1 == null ? -1 : bytes1.length);
   }
 
   @Override

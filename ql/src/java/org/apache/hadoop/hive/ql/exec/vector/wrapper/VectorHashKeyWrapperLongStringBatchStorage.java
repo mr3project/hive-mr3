@@ -21,7 +21,6 @@ package org.apache.hadoop.hive.ql.exec.vector.wrapper;
 import java.util.Arrays;
 
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
-import org.apache.hadoop.hive.ql.exec.vector.wrapper.VectorHashKeyWrapperBase.HashContext;
 
 /**
  * Column-major values shared by the fixed row views of one reusable batch.
@@ -34,7 +33,6 @@ final class VectorHashKeyWrapperLongStringBatchStorage {
   final int longCount;
   final int stringCount;
   final int keyCount;
-  final HashContext hashCtx;
 
   final long[] longValues;
   final byte[][] byteValues;
@@ -45,14 +43,13 @@ final class VectorHashKeyWrapperLongStringBatchStorage {
 
   final VectorHashKeyWrapperLongStringRowView[] rowViews;
 
-  VectorHashKeyWrapperLongStringBatchStorage(HashContext hashCtx, int capacity,
+  VectorHashKeyWrapperLongStringBatchStorage(int capacity,
       int longCount, int stringCount, int keyCount) {
     assert keyCount == longCount + stringCount;
     this.capacity = capacity;
     this.longCount = longCount;
     this.stringCount = stringCount;
     this.keyCount = keyCount;
-    this.hashCtx = hashCtx;
     longValues = new long[longCount * capacity];
     byteValues = new byte[stringCount * capacity][];
     byteStarts = new int[stringCount * capacity];

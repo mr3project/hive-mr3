@@ -38,11 +38,8 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
   private int start1;
   private int length1;
 
-  private HashContext hashCtx;
-
-  protected VectorHashKeyWrapperTwoString(HashContext ctx) {
+  protected VectorHashKeyWrapperTwoString() {
     super();
-    hashCtx = ctx;
     bytes0 = null;
     start0 = 0;
     length0 = 0;
@@ -54,12 +51,11 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
   @Override
   public void setHashKey() {
     hashcode = calculateHashCode((isNull0 ? 1 : 0) | (isNull1 ? 2 : 0),
-        bytes0, start0, length0, bytes1, start1, length1, hashCtx);
+        bytes0, start0, length0, bytes1, start1, length1);
   }
 
   public static int calculateHashCode(int nullMask,
-      byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1,
-      HashContext hashCtx) {
+      byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1) {
     long hash = FastHash.COMPOSITE_SEED;
     hash = hashStringField(hash, bytes0, start0, (nullMask & 1) != 0 ? -1 : length0);
     hash = hashStringField(hash, bytes1, start1, (nullMask & 2) != 0 ? -1 : length1);
@@ -84,7 +80,7 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
 
   @Override
   protected Object clone() {
-    VectorHashKeyWrapperTwoString clone = new VectorHashKeyWrapperTwoString(hashCtx);
+    VectorHashKeyWrapperTwoString clone = new VectorHashKeyWrapperTwoString();
     copyInto(clone);
     return clone;
   }
@@ -92,7 +88,6 @@ public class VectorHashKeyWrapperTwoString extends VectorHashKeyWrapperTwoBase {
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperTwoString clone = (VectorHashKeyWrapperTwoString) oldWrapper;
-    clone.hashCtx = hashCtx;
     copyInto(clone);
   }
 

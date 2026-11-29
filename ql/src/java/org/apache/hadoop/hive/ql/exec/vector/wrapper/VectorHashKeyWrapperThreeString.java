@@ -44,11 +44,8 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   private boolean isNull1;
   private boolean isNull2;
 
-  private HashContext hashCtx;
-
-  protected VectorHashKeyWrapperThreeString(HashContext ctx) {
+  protected VectorHashKeyWrapperThreeString() {
     super();
-    hashCtx = ctx;
     bytes0 = null;
     start0 = 0;
     length0 = 0;
@@ -67,12 +64,12 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   public void setHashKey() {
     int nullMask = (isNull0 ? 1 : 0) | (isNull1 ? 2 : 0) | (isNull2 ? 4 : 0);
     hashcode = calculateHashCode(nullMask, bytes0, start0, length0,
-        bytes1, start1, length1, bytes2, start2, length2, hashCtx);
+        bytes1, start1, length1, bytes2, start2, length2);
   }
 
   public static int calculateHashCode(int nullMask,
       byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1,
-      byte[] bytes2, int start2, int length2, HashContext hashCtx) {
+      byte[] bytes2, int start2, int length2) {
     long hash = FastHash.COMPOSITE_SEED;
     hash = hashStringField(hash, bytes0, start0, (nullMask & 1) != 0 ? -1 : length0);
     hash = hashStringField(hash, bytes1, start1, (nullMask & 2) != 0 ? -1 : length1);
@@ -103,7 +100,7 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
 
   @Override
   protected Object clone() {
-    VectorHashKeyWrapperThreeString clone = new VectorHashKeyWrapperThreeString(hashCtx);
+    VectorHashKeyWrapperThreeString clone = new VectorHashKeyWrapperThreeString();
     copyInto(clone);
     return clone;
   }
@@ -111,7 +108,6 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperThreeString clone = (VectorHashKeyWrapperThreeString) oldWrapper;
-    clone.hashCtx = hashCtx;
     copyInto(clone);
   }
 

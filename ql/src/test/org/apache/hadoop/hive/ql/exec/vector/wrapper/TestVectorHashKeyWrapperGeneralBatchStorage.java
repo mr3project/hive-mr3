@@ -190,7 +190,7 @@ public class TestVectorHashKeyWrapperGeneralBatchStorage {
       for (String s1 : choices) {
         for (String s2 : choices) {
           VectorHashKeyWrapperGeneral owned = new VectorHashKeyWrapperGeneral(
-              new VectorHashKeyWrapperBase.HashContext(), 0, 1, 3, 0, 0, 0, 4);
+              0, 1, 3, 0, 0, 0, 4);
           VectorizedRowBatch batch = new VectorizedRowBatch(4);
           batch.size = 1;
           batch.cols[0] = new DoubleColumnVector();
@@ -223,7 +223,7 @@ public class TestVectorHashKeyWrapperGeneralBatchStorage {
   @Test
   public void testStringCopyReusesSliceCapacityAndReleasesNullBuffers() {
     VectorHashKeyWrapperGeneral source = new VectorHashKeyWrapperGeneral(
-        new VectorHashKeyWrapperBase.HashContext(), 0, 1, 1, 0, 0, 0, 2);
+        0, 1, 1, 0, 0, 0, 2);
     source.assignString(0, new byte[32], 0, 32);
     source.setHashKey();
     VectorHashKeyWrapperGeneral retained = (VectorHashKeyWrapperGeneral) source.copyKey();
@@ -242,13 +242,12 @@ public class TestVectorHashKeyWrapperGeneralBatchStorage {
 
   @Test
   public void testRowEqualityAcrossCapacitiesAndLayouts() {
-    VectorHashKeyWrapperBase.HashContext context = new VectorHashKeyWrapperBase.HashContext();
     VectorHashKeyWrapperGeneralBatchStorage small =
-        new VectorHashKeyWrapperGeneralBatchStorage(context, 3, 2, 2, 2, 2, 2, 2, 12);
+        new VectorHashKeyWrapperGeneralBatchStorage(3, 2, 2, 2, 2, 2, 2, 12);
     VectorHashKeyWrapperGeneralBatchStorage large =
-        new VectorHashKeyWrapperGeneralBatchStorage(context, 7, 2, 2, 2, 2, 2, 2, 12);
+        new VectorHashKeyWrapperGeneralBatchStorage(7, 2, 2, 2, 2, 2, 2, 12);
     VectorHashKeyWrapperGeneral expected = new VectorHashKeyWrapperGeneral(
-        context, 2, 2, 2, 2, 2, 2, 12);
+        2, 2, 2, 2, 2, 2, 12);
     VectorHashKeyWrapperBase first = small.rowViews[1];
     VectorHashKeyWrapperBase second = large.rowViews[5];
     for (VectorHashKeyWrapperBase key : new VectorHashKeyWrapperBase[] {first, second, expected}) {
@@ -315,7 +314,7 @@ public class TestVectorHashKeyWrapperGeneralBatchStorage {
     assertEquivalent(expected, (VectorHashKeyWrapperBase) second.copyKey());
 
     VectorHashKeyWrapperGeneralBatchStorage differentLayout =
-        new VectorHashKeyWrapperGeneralBatchStorage(context, 3, 3, 1, 2, 2, 2, 2, 12);
+        new VectorHashKeyWrapperGeneralBatchStorage(3, 3, 1, 2, 2, 2, 2, 12);
     // Force matching cached hashes so shape validation itself is exercised.
     differentLayout.rowViews[1].hashcode = first.hashcode;
     assertFalse(first.equals(differentLayout.rowViews[1]));
@@ -396,7 +395,7 @@ public class TestVectorHashKeyWrapperGeneralBatchStorage {
   private static VectorHashKeyWrapperGeneral expected(VectorizedRowBatch batch, int row,
       boolean[] overrides) {
     VectorHashKeyWrapperGeneral expected = new VectorHashKeyWrapperGeneral(
-        new VectorHashKeyWrapperBase.HashContext(), 2, 2, 2, 1, 1, 1, TYPES.length);
+        2, 2, 2, 1, 1, 1, TYPES.length);
     int[] indices = {0, 0, 0, 0, 0, 0, 1, 1, 1};
     for (int key = 0; key < TYPES.length; ++key) {
       ColumnVector column = batch.cols[key];

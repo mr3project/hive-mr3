@@ -34,14 +34,10 @@ public class VectorHashKeyWrapperSingleString extends VectorHashKeyWrapperSingle
   private int start0;
   private int length0;
 
-
   private static final int NULL_HASH_CODE = FastHash.finishComposite(FastHash.combineNull(FastHash.COMPOSITE_SEED));
 
-  private HashContext hashCtx;
-
-  protected VectorHashKeyWrapperSingleString(HashContext ctx) {
+  protected VectorHashKeyWrapperSingleString() {
     super();
-    hashCtx = ctx;
     bytes0 = null;
     start0 = 0;
     length0 = 0;
@@ -70,7 +66,7 @@ public class VectorHashKeyWrapperSingleString extends VectorHashKeyWrapperSingle
 
   @Override
   protected Object clone() {
-    VectorHashKeyWrapperSingleString clone = new VectorHashKeyWrapperSingleString(hashCtx);
+    VectorHashKeyWrapperSingleString clone = new VectorHashKeyWrapperSingleString();
     copyInto(clone);
     return clone;
   }
@@ -78,7 +74,6 @@ public class VectorHashKeyWrapperSingleString extends VectorHashKeyWrapperSingle
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperSingleString clone = (VectorHashKeyWrapperSingleString) oldWrapper;
-    clone.hashCtx = hashCtx;
     copyInto(clone);
   }
 

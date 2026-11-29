@@ -29,7 +29,6 @@ import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
 import org.apache.hive.common.util.FastHash;
-import org.apache.hive.common.util.Murmur3;
 
 /**
  * A hash map key wrapper for vectorized processing.
@@ -39,17 +38,6 @@ import org.apache.hive.common.util.Murmur3;
  * to hash vectorized processing units (batches).
  */
 public abstract class VectorHashKeyWrapperBase extends KeyWrapper {
-
-  public static final class HashContext {
-    private final Murmur3.IncrementalHash32 bytesHash = new Murmur3.IncrementalHash32();
-
-    public static Murmur3.IncrementalHash32 getBytesHash(HashContext ctx) {
-      if (ctx == null) {
-        return new Murmur3.IncrementalHash32();
-      }
-      return ctx.bytesHash;
-    }
-  }
 
   static long hashStringField(long hash, byte[] bytes, int start, int length) {
     return length == -1 ? FastHash.combineNull(hash) : FastHash.combine(hash, FastHash.hashBytes64(bytes, start, length));

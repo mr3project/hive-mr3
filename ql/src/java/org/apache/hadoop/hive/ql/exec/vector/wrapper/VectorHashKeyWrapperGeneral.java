@@ -66,20 +66,17 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
   private HiveIntervalDayTime[] intervalDayTimeValues;
   private static HiveIntervalDayTime ZERO_INTERVALDAYTIME= new HiveIntervalDayTime(0, 0);
 
-  private HashContext hashCtx;
-
   private int keyCount;
 
   // NOTE. The null array is indexed by keyIndex, which is not available internally.
   // The mapping from a long, double, etc index to key index is kept once in the separate VectorColumnSetInfo object.
   private boolean[] isNull;
 
-  public VectorHashKeyWrapperGeneral(HashContext ctx, int longValuesCount, int doubleValuesCount,
+  public VectorHashKeyWrapperGeneral(int longValuesCount, int doubleValuesCount,
           int byteValuesCount, int decimalValuesCount, int timestampValuesCount,
           int intervalDayTimeValuesCount,
           int keyCount) {
     super();
-    hashCtx = ctx;
     this.keyCount = keyCount;
     longValues = longValuesCount > 0 ? new long[longValuesCount] : EMPTY_LONG_ARRAY;
     doubleValues = doubleValuesCount > 0 ? new double[doubleValuesCount] : EMPTY_DOUBLE_ARRAY;
@@ -148,7 +145,6 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
   public boolean equals(Object that) {
     if (that instanceof VectorHashKeyWrapperGeneral) {
       VectorHashKeyWrapperGeneral keyThat = (VectorHashKeyWrapperGeneral)that;
-      // not comparing hashCtx - irrelevant
       return hashcode == keyThat.hashcode &&
           Arrays.equals(longValues, keyThat.longValues) &&
           Arrays.equals(doubleValues, keyThat.doubleValues) &&
@@ -245,7 +241,6 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
   }
 
   void copyFromRow(VectorHashKeyWrapperGeneralBatchStorage owner, int row) {
-    hashCtx = owner.hashCtx;
     keyCount = owner.keyCount;
     if (owner.longCount == 0) {
       longValues = EMPTY_LONG_ARRAY;
@@ -337,7 +332,6 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
   @Override
   protected Object clone() {
     VectorHashKeyWrapperGeneral clone = new VectorHashKeyWrapperGeneral();
-    clone.hashCtx = hashCtx;
     clone.keyCount = keyCount;
     clone.longValues = (longValues.length > 0) ? longValues.clone() : EMPTY_LONG_ARRAY;
     clone.doubleValues = (doubleValues.length > 0) ? doubleValues.clone() : EMPTY_DOUBLE_ARRAY;
@@ -459,7 +453,6 @@ public final class VectorHashKeyWrapperGeneral extends VectorHashKeyWrapperBase 
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperGeneral clone = (VectorHashKeyWrapperGeneral) oldWrapper;
-    clone.hashCtx = hashCtx;
     clone.keyCount = keyCount;
     clone.longValues = copyInPlaceOrAllocate(longValues, clone.longValues);
     clone.doubleValues = copyInPlaceOrAllocate(doubleValues, clone.doubleValues);

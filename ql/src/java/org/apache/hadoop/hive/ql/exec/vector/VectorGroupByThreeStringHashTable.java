@@ -165,7 +165,7 @@ final class VectorGroupByThreeStringHashTable extends VectorGroupByHashTable {
     assert (freeList == 0) == (numEntries == numUsed);
     assert hashCode == VectorHashKeyWrapperThreeString.calculateHashCode(
         (length0 == -1 ? 1 : 0) | (length1 == -1 ? 2 : 0) | (length2 == -1 ? 4 : 0),
-        key0, start0, length0, key1, start1, length1, key2, start2, length2, null);
+        key0, start0, length0, key1, start1, length1, key2, start2, length2);
     int bucket = hashCode & (buckets.length - 1);
     for (int ref = buckets[bucket]; ref != 0; ref = next[ref - 1]) {
       int slot = ref - 1;
@@ -226,7 +226,7 @@ final class VectorGroupByThreeStringHashTable extends VectorGroupByHashTable {
         (key0 == null ? 1 : 0) | (key1 == null ? 2 : 0) | (key2 == null ? 4 : 0),
         key0, 0, key0 == null ? -1 : key0.length,
         key1, 0, key1 == null ? -1 : key1.length,
-        key2, 0, key2 == null ? -1 : key2.length, null);
+        key2, 0, key2 == null ? -1 : key2.length);
   }
 
   void remove(int bucket, int previousSlot, int slot) {

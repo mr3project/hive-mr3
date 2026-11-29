@@ -24,7 +24,6 @@ import java.util.Arrays;
 import org.apache.hadoop.hive.common.type.HiveDecimal;
 import org.apache.hadoop.hive.common.type.HiveIntervalDayTime;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
-import org.apache.hadoop.hive.ql.exec.vector.wrapper.VectorHashKeyWrapperBase.HashContext;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
 
 /**
@@ -43,7 +42,6 @@ final class VectorHashKeyWrapperGeneralBatchStorage {
   final int timestampCount;
   final int intervalDayTimeCount;
   final int keyCount;
-  final HashContext hashCtx;
 
   final long[] longValues;
   final double[] doubleValues;
@@ -58,7 +56,7 @@ final class VectorHashKeyWrapperGeneralBatchStorage {
 
   final VectorHashKeyWrapperGeneralRowView[] rowViews;
 
-  VectorHashKeyWrapperGeneralBatchStorage(HashContext hashCtx, int capacity,
+  VectorHashKeyWrapperGeneralBatchStorage(int capacity,
       int longCount, int doubleCount, int stringCount, int decimalCount,
       int timestampCount, int intervalDayTimeCount, int keyCount) {
     assert keyCount == longCount + doubleCount + stringCount + decimalCount +
@@ -71,7 +69,6 @@ final class VectorHashKeyWrapperGeneralBatchStorage {
     this.timestampCount = timestampCount;
     this.intervalDayTimeCount = intervalDayTimeCount;
     this.keyCount = keyCount;
-    this.hashCtx = hashCtx;
     longValues = new long[longCount * capacity];
     doubleValues = new double[doubleCount * capacity];
     decimalValues = new HiveDecimalWritable[decimalCount * capacity];

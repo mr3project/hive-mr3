@@ -42,11 +42,8 @@ public class VectorHashKeyWrapperTwoLongSingleString extends VectorHashKeyWrappe
   private boolean isNull1;
   private boolean isNull2;
 
-  private HashContext hashCtx;
-
-  protected VectorHashKeyWrapperTwoLongSingleString(HashContext ctx) {
+  protected VectorHashKeyWrapperTwoLongSingleString() {
     super();
-    hashCtx = ctx;
     longValue0 = 0;
     longValue1 = 0;
     bytes0 = null;
@@ -91,7 +88,7 @@ public class VectorHashKeyWrapperTwoLongSingleString extends VectorHashKeyWrappe
 
   @Override
   protected Object clone() {
-    VectorHashKeyWrapperTwoLongSingleString clone = new VectorHashKeyWrapperTwoLongSingleString(hashCtx);
+    VectorHashKeyWrapperTwoLongSingleString clone = new VectorHashKeyWrapperTwoLongSingleString();
     copyInto(clone);
     return clone;
   }
@@ -99,7 +96,6 @@ public class VectorHashKeyWrapperTwoLongSingleString extends VectorHashKeyWrappe
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperTwoLongSingleString clone = (VectorHashKeyWrapperTwoLongSingleString) oldWrapper;
-    clone.hashCtx = hashCtx;
     copyInto(clone);
   }
 

@@ -352,7 +352,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
       return false;
     }
     VectorHashKeyWrapperGeneralLongString key =
-        new VectorHashKeyWrapperGeneralLongString(null, longCount, stringCount, keyCount);
+        new VectorHashKeyWrapperGeneralLongString(longCount, stringCount, keyCount);
     byte[] mask = new byte[nullMaskBytes];
     long memorySize = 0;
     for (int slot = 0; slot < values.length; ++slot) {
