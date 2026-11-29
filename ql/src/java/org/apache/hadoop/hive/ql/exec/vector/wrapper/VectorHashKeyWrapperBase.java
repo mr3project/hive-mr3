@@ -18,8 +18,6 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.wrapper;
 
-import org.apache.hive.common.util.Murmur3;
-
 import java.sql.Timestamp;
 
 import org.apache.hadoop.hive.common.type.HiveIntervalDayTime;
@@ -30,6 +28,7 @@ import org.apache.hadoop.hive.ql.exec.vector.VectorColumnSetInfo;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.io.HiveDecimalWritable;
 import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
+import org.apache.hive.common.util.FastHash;
 
 /**
  * A hash map key wrapper for vectorized processing.
@@ -40,15 +39,33 @@ import org.apache.hadoop.hive.serde2.objectinspector.ObjectInspector;
  */
 public abstract class VectorHashKeyWrapperBase extends KeyWrapper {
 
-  public static final class HashContext {
-    private final Murmur3.IncrementalHash32 bytesHash = new Murmur3.IncrementalHash32();
+  static long hashStringField(long hash, byte[] bytes, int start, int length) {
+    return length == -1 ? FastHash.combineNull(hash) : FastHash.combine(hash, FastHash.hashBytes64(bytes, start, length));
+  }
 
-    public static Murmur3.IncrementalHash32 getBytesHash(HashContext ctx) {
-      if (ctx == null) {
-        return new Murmur3.IncrementalHash32();
-      }
-      return ctx.bytesHash;
+  static long hashLongField(long hash, long value, boolean isNull) {
+    return isNull ? FastHash.combineNull(hash) : FastHash.combine(hash, value);
+  }
+
+  static long hashLongFields(long hash, long[] values, int row, int stride) {
+    for (int index = row; index < values.length; index += stride) {
+      hash = FastHash.combine(hash, values[index]);
     }
+    return hash;
+  }
+
+  static long hashStringFields(long hash, byte[][] values, int[] starts, int[] lengths, int row, int stride) {
+    for (int index = row; index < values.length; index += stride) {
+      hash = hashStringField(hash, values[index], starts[index], lengths[index]);
+    }
+    return hash;
+  }
+
+  static long hashNullFlags(long hash, boolean[] nulls, int row, int stride) {
+    for (int index = row; index < nulls.length; index += stride) {
+      hash = nulls[index] ? FastHash.combineNull(hash) : FastHash.combine(hash, 0);
+    }
+    return hash;
   }
 
   protected int hashcode;

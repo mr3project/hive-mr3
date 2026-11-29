@@ -43,7 +43,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
   private long[] longKeys;
   private byte[][] stringKeys;
   private byte[] nullMasks;
-  // Cached spread hashes used for lookup and bucket selection.
+  // Cached hashes used for lookup and bucket selection.
   private int[] hashCodes;
   private long keyMemorySize;
 
@@ -87,7 +87,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
     for (int i = 0; i < n; ++i) {
       VectorHashKeyWrapperBase key = keyWrappers[i];
       boolean allNull = buildNullMask(key);
-      int hashCode = allNull ? 0 : spreadHash(key.hashCode());
+      int hashCode = allNull ? 0 : key.hashCode();
       int slot = allNull ? 0 : findSlot(key, lookupNullMask, hashCode);
       VectorAggregationBufferRow aggregationBuffer = allNull ? nullValue :
           (slot >= 0 ? values[slot] : null);
@@ -188,7 +188,6 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
 
   /**
    * Returns the matching slot, or the bitwise complement of an insertion slot.
-   * The supplied hash code has already been spread for bucket selection.
    */
   private int findSlot(VectorHashKeyWrapperBase key, byte[] mask, int hashCode) {
     assert longKeys.length == (long) values.length * longCount &&
@@ -199,7 +198,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
     assert numEntries >= 0 && numEntries <= numUsed && numUsed <= values.length &&
         numEntries <= resizeThreshold && resizeThreshold < buckets.length;
     assert (freeList == 0) == (numEntries == numUsed);
-    assert hashCode == spreadHash(key.hashCode());
+    assert hashCode == key.hashCode();
     int bucket = hashCode & (buckets.length - 1);
     for (int ref = buckets[bucket]; ref != 0; ref = next[ref - 1]) {
       int slot = ref - 1;
@@ -352,7 +351,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
       return false;
     }
     VectorHashKeyWrapperGeneralLongString key =
-        new VectorHashKeyWrapperGeneralLongString(null, longCount, stringCount, keyCount);
+        new VectorHashKeyWrapperGeneralLongString(longCount, stringCount, keyCount);
     byte[] mask = new byte[nullMaskBytes];
     long memorySize = 0;
     for (int slot = 0; slot < values.length; ++slot) {
@@ -398,7 +397,7 @@ final class VectorGroupByGeneralLongStringHashTable extends VectorGroupByHashTab
           return false;
         }
         key.setHashKey();
-        if (hashCodes[slot] != spreadHash(key.hashCode()) ||
+        if (hashCodes[slot] != key.hashCode() ||
             findSlot(key, mask, hashCodes[slot]) != slot) {
           return false;
         }

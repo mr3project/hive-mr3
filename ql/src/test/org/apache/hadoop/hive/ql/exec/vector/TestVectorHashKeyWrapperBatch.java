@@ -779,7 +779,7 @@ public class TestVectorHashKeyWrapperBatch {
   @Test
   public void testVectorHashKeyWrapperGeneralLongStringCopyKeyClearsNullStrings() {
     VectorHashKeyWrapperGeneralLongString source = new VectorHashKeyWrapperGeneralLongString(
-        new VectorHashKeyWrapperBase.HashContext(), 0, 2, 2);
+        0, 2, 2);
     source.assignString(0, "left".getBytes(), 0, 4);
     source.assignString(1, "right".getBytes(), 0, 5);
     source.setHashKey();
@@ -1152,7 +1152,7 @@ public class TestVectorHashKeyWrapperBatch {
   private void assertMixedLongStringWrapperConsistentWithGeneral(
       VectorHashKeyWrapperBase wrapper, VectorHashKeyWrapperBatch vhkwb, int longCount, int stringCount) {
     VectorHashKeyWrapperGeneral generalWrapper = new VectorHashKeyWrapperGeneral(
-        new VectorHashKeyWrapperBase.HashContext(), longCount, 0, stringCount, 0, 0, 0,
+        longCount, 0, stringCount, 0, 0, 0,
         longCount + stringCount);
     for (int keyIndex = 0; keyIndex < vhkwb.keyCount; keyIndex++) {
       int typeSpecificIndex = vhkwb.columnTypeSpecificIndices[keyIndex];
@@ -1209,7 +1209,7 @@ public class TestVectorHashKeyWrapperBatch {
   private void assertLongWrapperConsistentWithGeneral(
       VectorHashKeyWrapperBase longWrapper, VectorHashKeyWrapperBatch vhkwb, int longCount) {
     VectorHashKeyWrapperGeneral generalWrapper = new VectorHashKeyWrapperGeneral(
-        new VectorHashKeyWrapperBase.HashContext(), longCount, 0, 0, 0, 0, 0, longCount);
+        longCount, 0, 0, 0, 0, 0, longCount);
     for (int i = 0; i < longCount; i++) {
       if (longWrapper.isNull(i)) {
         generalWrapper.assignNullLong(i, i);
@@ -1219,8 +1219,8 @@ public class TestVectorHashKeyWrapperBatch {
     }
     generalWrapper.setHashKey();
 
-    if (!(longWrapper instanceof VectorHashKeyWrapperGeneralLongString) &&
-        !(longWrapper instanceof VectorHashKeyWrapperLongStringRowView)) {
+    if (longWrapper instanceof VectorHashKeyWrapperGeneralLongString ||
+        longWrapper instanceof VectorHashKeyWrapperLongStringRowView) {
       assertEquals(generalWrapper.hashCode(), longWrapper.hashCode());
     }
     for (int i = 0; i < longCount; i++) {
@@ -1235,7 +1235,7 @@ public class TestVectorHashKeyWrapperBatch {
   private void assertStringWrapperConsistentWithGeneral(
       VectorHashKeyWrapperBase stringWrapper, VectorHashKeyWrapperBatch vhkwb, int stringCount) {
     VectorHashKeyWrapperGeneral generalWrapper = new VectorHashKeyWrapperGeneral(
-        new VectorHashKeyWrapperBase.HashContext(), 0, 0, stringCount, 0, 0, 0, stringCount);
+        0, 0, stringCount, 0, 0, 0, stringCount);
     for (int i = 0; i < stringCount; i++) {
       if (stringWrapper.isNull(i)) {
         generalWrapper.assignNullString(i, i);
@@ -1246,8 +1246,8 @@ public class TestVectorHashKeyWrapperBatch {
     }
     generalWrapper.setHashKey();
 
-    if (!(stringWrapper instanceof VectorHashKeyWrapperGeneralLongString) &&
-        !(stringWrapper instanceof VectorHashKeyWrapperLongStringRowView)) {
+    if (stringWrapper instanceof VectorHashKeyWrapperGeneralLongString ||
+        stringWrapper instanceof VectorHashKeyWrapperLongStringRowView) {
       assertEquals(generalWrapper.hashCode(), stringWrapper.hashCode());
     }
     for (int i = 0; i < stringCount; i++) {

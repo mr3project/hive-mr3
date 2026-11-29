@@ -24,7 +24,7 @@ import org.apache.hadoop.hive.ql.exec.JoinUtil;
 import org.apache.hadoop.hive.ql.exec.vector.mapjoin.hashtable.VectorMapJoinBytesHashSet;
 import org.apache.hadoop.hive.ql.exec.vector.mapjoin.hashtable.VectorMapJoinHashSetResult;
 import org.apache.hadoop.io.BytesWritable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 
 /*
  * An bytes key hash set optimized for vector map join.
@@ -99,7 +99,7 @@ public abstract class VectorMapJoinFastBytesHashSet
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,
           VectorMapJoinHashSetResult hashSetResult) {
     return contains(keyBytes, keyStart, keyLength, hashSetResult,
-        HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength));
+        FastHash.hashBytes(keyBytes, keyStart, keyLength));
   }
 
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,

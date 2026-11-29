@@ -82,7 +82,6 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
   /**
    * Shared hashcontext for all keys in this batch
    */
-  private final VectorHashKeyWrapperBase.HashContext hashCtx = new VectorHashKeyWrapperBase.HashContext();
 
    /**
    * Returns the compiled fixed size for the key wrappers.
@@ -1497,7 +1496,7 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperSingleString[] wrappers =
           new VectorHashKeyWrapperSingleString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperSingleString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperSingleString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
@@ -1506,7 +1505,7 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperTwoString[] wrappers =
           new VectorHashKeyWrapperTwoString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperTwoString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperTwoString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
@@ -1515,7 +1514,7 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperThreeString[] wrappers =
           new VectorHashKeyWrapperThreeString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperThreeString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperThreeString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
@@ -1524,7 +1523,7 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperSingleLongSingleString[] wrappers =
           new VectorHashKeyWrapperSingleLongSingleString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperSingleLongSingleString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperSingleLongSingleString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
@@ -1533,7 +1532,7 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperSingleLongTwoString[] wrappers =
           new VectorHashKeyWrapperSingleLongTwoString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperSingleLongTwoString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperSingleLongTwoString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
@@ -1542,20 +1541,20 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
       VectorHashKeyWrapperTwoLongSingleString[] wrappers =
           new VectorHashKeyWrapperTwoLongSingleString[VectorizedRowBatch.DEFAULT_SIZE];
       for (int i = 0; i < wrappers.length; ++i) {
-        wrappers[i] = new VectorHashKeyWrapperTwoLongSingleString(hashCtx);
+        wrappers[i] = new VectorHashKeyWrapperTwoLongSingleString();
       }
       vectorHashKeyWrappers = wrappers;
       break;
     }
     case GENERAL_LONG_STRING: {
       longStringStorage = new VectorHashKeyWrapperLongStringBatchStorage(
-        hashCtx, VectorizedRowBatch.DEFAULT_SIZE, longIndices.length, stringIndices.length, keyCount);
+        VectorizedRowBatch.DEFAULT_SIZE, longIndices.length, stringIndices.length, keyCount);
       vectorHashKeyWrappers = longStringStorage.rowViews;
       break;
     }
     case GENERAL: {
       generalStorage = new VectorHashKeyWrapperGeneralBatchStorage(
-        hashCtx, VectorizedRowBatch.DEFAULT_SIZE, longIndices.length, doubleIndices.length,
+        VectorizedRowBatch.DEFAULT_SIZE, longIndices.length, doubleIndices.length,
         stringIndices.length, decimalIndices.length, timestampIndices.length,
         intervalDayTimeIndices.length, keyCount);
       vectorHashKeyWrappers = generalStorage.rowViews;

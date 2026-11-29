@@ -24,7 +24,7 @@ import org.apache.hadoop.hive.ql.exec.KeyWrapper;
 import org.apache.hadoop.hive.ql.exec.vector.VectorColumnSetInfo;
 import org.apache.hadoop.hive.ql.exec.vector.expressions.StringExpr;
 import org.apache.hadoop.hive.ql.util.JavaDataModel;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperBase {
 
@@ -44,20 +44,8 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   private boolean isNull1;
   private boolean isNull2;
 
-  private static final int nonNullHashcode = Arrays.hashCode(new boolean[] { false, false, false });
-  private static final int null0Hashcode = Arrays.hashCode(new boolean[] { true, false, false });
-  private static final int null1Hashcode = Arrays.hashCode(new boolean[] { false, true, false });
-  private static final int null2Hashcode = Arrays.hashCode(new boolean[] { false, false, true });
-  private static final int null0Null1Hashcode = Arrays.hashCode(new boolean[] { true, true, false });
-  private static final int null0Null2Hashcode = Arrays.hashCode(new boolean[] { true, false, true });
-  private static final int null1Null2Hashcode = Arrays.hashCode(new boolean[] { false, true, true });
-  private static final int threeNullHashcode = Arrays.hashCode(new boolean[] { true, true, true });
-
-  private HashContext hashCtx;
-
-  protected VectorHashKeyWrapperThreeString(HashContext ctx) {
+  protected VectorHashKeyWrapperThreeString() {
     super();
-    hashCtx = ctx;
     bytes0 = null;
     start0 = 0;
     length0 = 0;
@@ -76,48 +64,17 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   public void setHashKey() {
     int nullMask = (isNull0 ? 1 : 0) | (isNull1 ? 2 : 0) | (isNull2 ? 4 : 0);
     hashcode = calculateHashCode(nullMask, bytes0, start0, length0,
-        bytes1, start1, length1, bytes2, start2, length2, hashCtx);
+        bytes1, start1, length1, bytes2, start2, length2);
   }
 
   public static int calculateHashCode(int nullMask,
       byte[] bytes0, int start0, int length0, byte[] bytes1, int start1, int length1,
-      byte[] bytes2, int start2, int length2, HashContext hashCtx) {
-    int hash = nullHashcode(nullMask);
-    Murmur3.IncrementalHash32 bytesHash = null;
-    if (length0 != -1) {
-      bytesHash = HashContext.getBytesHash(hashCtx);
-      bytesHash.start(hash);
-      bytesHash.add(bytes0, start0, length0);
-    }
-    if (length1 != -1) {
-      if (bytesHash == null) {
-        bytesHash = HashContext.getBytesHash(hashCtx);
-        bytesHash.start(hash);
-      }
-      bytesHash.add(bytes1, start1, length1);
-    }
-    if (length2 != -1) {
-      if (bytesHash == null) {
-        bytesHash = HashContext.getBytesHash(hashCtx);
-        bytesHash.start(hash);
-      }
-      bytesHash.add(bytes2, start2, length2);
-    }
-    return bytesHash == null ? hash : bytesHash.end();
-  }
-
-  private static int nullHashcode(int nullMask) {
-    if ((nullMask & 1) != 0) {
-      if ((nullMask & 2) != 0) {
-        return (nullMask & 4) != 0 ? threeNullHashcode : null0Null1Hashcode;
-      } else {
-        return (nullMask & 4) != 0 ? null0Null2Hashcode : null0Hashcode;
-      }
-    } else if ((nullMask & 2) != 0) {
-      return (nullMask & 4) != 0 ? null1Null2Hashcode : null1Hashcode;
-    } else {
-      return (nullMask & 4) != 0 ? null2Hashcode : nonNullHashcode;
-    }
+      byte[] bytes2, int start2, int length2) {
+    long hash = FastHash.COMPOSITE_SEED;
+    hash = hashStringField(hash, bytes0, start0, (nullMask & 1) != 0 ? -1 : length0);
+    hash = hashStringField(hash, bytes1, start1, (nullMask & 2) != 0 ? -1 : length1);
+    hash = hashStringField(hash, bytes2, start2, (nullMask & 4) != 0 ? -1 : length2);
+    return FastHash.finishComposite(hash);
   }
 
   @Override
@@ -143,7 +100,7 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
 
   @Override
   protected Object clone() {
-    VectorHashKeyWrapperThreeString clone = new VectorHashKeyWrapperThreeString(hashCtx);
+    VectorHashKeyWrapperThreeString clone = new VectorHashKeyWrapperThreeString();
     copyInto(clone);
     return clone;
   }
@@ -151,7 +108,6 @@ public final class VectorHashKeyWrapperThreeString extends VectorHashKeyWrapperB
   @Override
   public void copyKey(KeyWrapper oldWrapper) {
     VectorHashKeyWrapperThreeString clone = (VectorHashKeyWrapperThreeString) oldWrapper;
-    clone.hashCtx = hashCtx;
     copyInto(clone);
   }
 

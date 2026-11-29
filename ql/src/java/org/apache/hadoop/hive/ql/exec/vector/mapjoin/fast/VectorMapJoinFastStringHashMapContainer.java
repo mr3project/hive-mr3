@@ -31,7 +31,7 @@ import org.apache.hadoop.hive.serde2.binarysortable.fast.BinarySortableDeseriali
 import org.apache.hadoop.hive.serde2.typeinfo.PrimitiveTypeInfo;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoFactory;
 import org.apache.hadoop.io.BytesWritable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -157,7 +157,7 @@ public class VectorMapJoinFastStringHashMapContainer extends VectorMapJoinFastHa
       throw new HiveException("DeserializeRead details: " +
           keyBinarySortableDeserializeRead.getDetailedReadPositionString(), e);
     }
-    return HashCodeUtil.murmurHash(
+    return FastHash.hashBytes(
         keyBinarySortableDeserializeRead.currentBytes,
         keyBinarySortableDeserializeRead.currentBytesStart,
         keyBinarySortableDeserializeRead.currentBytesLength);
@@ -205,7 +205,7 @@ public class VectorMapJoinFastStringHashMapContainer extends VectorMapJoinFastHa
   @Override
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashMapResult hashMapResult) throws IOException {
-    long hashCode = HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength);
+    long hashCode = FastHash.hashBytes(keyBytes, keyStart, keyLength);
     return vectorMapJoinFastStringHashMaps[((int) hashCode >>> partitionShift) & partitionMask]
         .lookup(keyBytes, keyStart, keyLength, hashMapResult, hashCode);
   }
@@ -213,7 +213,7 @@ public class VectorMapJoinFastStringHashMapContainer extends VectorMapJoinFastHa
   @Override
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashMapResult hashMapResult, MatchTracker matchTracker) throws IOException {
-    long hashCode = HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength);
+    long hashCode = FastHash.hashBytes(keyBytes, keyStart, keyLength);
     int partition = ((int) hashCode >>> partitionShift) & partitionMask;
     MatchTracker childMatchTracker = matchTracker != null ? matchTracker.getPartition(partition) : null;
 

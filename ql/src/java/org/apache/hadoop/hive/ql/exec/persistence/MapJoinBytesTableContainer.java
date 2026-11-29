@@ -62,7 +62,7 @@ import org.apache.hadoop.hive.serde2.typeinfo.TypeInfoUtils;
 import org.apache.hadoop.io.BinaryComparable;
 import org.apache.hadoop.io.BytesWritable;
 import org.apache.hadoop.io.Writable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -285,7 +285,7 @@ public class MapJoinBytesTableContainer
       }
       sanityCheckKeyForTag();
       BytesWritable b = (BytesWritable)key;
-      return HashCodeUtil.murmurHash(b.getBytesRaw(), b.getOffset(), b.getLength() - (hasTag ? 1 : 0));
+      return FastHash.hashBytes(b.getBytesRaw(), b.getOffset(), b.getLength() - (hasTag ? 1 : 0));
     }
 
     /**
@@ -404,7 +404,7 @@ public class MapJoinBytesTableContainer
     public int getHashFromKey() throws SerDeException {
       byte[] keyBytes = key.getBytesRaw();
       int keyLength = key.getLength();
-      return HashCodeUtil.murmurHash(keyBytes, key.getOffset(), keyLength);
+      return FastHash.hashBytes(keyBytes, key.getOffset(), keyLength);
     }
 
     @Override

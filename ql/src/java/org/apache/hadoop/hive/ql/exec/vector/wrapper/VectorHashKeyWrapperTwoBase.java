@@ -18,19 +18,10 @@
 
 package org.apache.hadoop.hive.ql.exec.vector.wrapper;
 
-import org.apache.hive.common.util.HashCodeUtil;
-
 public abstract class VectorHashKeyWrapperTwoBase extends VectorHashKeyWrapperBase {
 
   protected boolean isNull0;
   protected boolean isNull1;
-
-  protected static final int null0Hashcode =
-      HashCodeUtil.calculateLongHashCode(8893L);
-  protected static final int null1Hashcode =
-      HashCodeUtil.calculateLongHashCode(255533L);
-  protected static final int twoNullHashcode =
-      HashCodeUtil.calculateLongHashCode(7566L);
 
   protected VectorHashKeyWrapperTwoBase() {
     super();

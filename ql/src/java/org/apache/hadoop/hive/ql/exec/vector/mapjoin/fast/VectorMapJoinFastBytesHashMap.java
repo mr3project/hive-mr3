@@ -27,7 +27,7 @@ import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.hive.serde2.WriteBuffers;
 import org.apache.hadoop.hive.serde2.WriteBuffers.ByteSegmentRef;
 import org.apache.hadoop.io.BytesWritable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -215,7 +215,7 @@ public abstract class VectorMapJoinFastBytesHashMap
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashMapResult hashMapResult) {
     return lookup(keyBytes, keyStart, keyLength, hashMapResult,
-        HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength));
+        FastHash.hashBytes(keyBytes, keyStart, keyLength));
   }
 
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,
@@ -236,7 +236,7 @@ public abstract class VectorMapJoinFastBytesHashMap
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,
       VectorMapJoinHashMapResult hashMapResult, MatchTracker matchTracker) {
     return lookup(keyBytes, keyStart, keyLength, hashMapResult, matchTracker,
-        HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength));
+        FastHash.hashBytes(keyBytes, keyStart, keyLength));
   }
 
   public JoinUtil.JoinResult lookup(byte[] keyBytes, int keyStart, int keyLength,

@@ -25,6 +25,7 @@ import java.io.IOException;
 import org.apache.hadoop.hive.ql.exec.vector.VectorizedRowBatch;
 import org.apache.hadoop.hive.ql.plan.VectorMapJoinDesc.HashTableKeyType;
 import org.apache.hadoop.io.BytesWritable;
+import org.apache.hive.common.util.FastHash;
 import org.apache.hive.common.util.HashCodeUtil;
 
 /**
@@ -145,7 +146,7 @@ public final class VectorMapJoinBatchDeserializer {
       return 0;
     }
     return numericKeyWidth > 0 ? HashCodeUtil.calculateLongHashCode(longKey)
-        : HashCodeUtil.murmurHash(bytes, keyOffset, keyLength);
+        : FastHash.hashBytes(bytes, keyOffset, keyLength);
   }
   public long getLongKey() { return longKey; }
   public boolean isNull() { return isNull; }

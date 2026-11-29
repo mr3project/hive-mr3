@@ -27,7 +27,7 @@ import org.apache.hadoop.hive.ql.exec.vector.mapjoin.hashtable.VectorMapJoinByte
 import org.apache.hadoop.hive.ql.exec.vector.mapjoin.hashtable.VectorMapJoinHashMultiSetResult;
 import org.apache.hadoop.hive.ql.metadata.HiveException;
 import org.apache.hadoop.io.BytesWritable;
-import org.apache.hive.common.util.HashCodeUtil;
+import org.apache.hive.common.util.FastHash;
 
 import com.google.common.annotations.VisibleForTesting;
 
@@ -108,7 +108,7 @@ public abstract class VectorMapJoinFastBytesHashMultiSet
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,
           VectorMapJoinHashMultiSetResult hashMultiSetResult) {
     return contains(keyBytes, keyStart, keyLength, hashMultiSetResult,
-        HashCodeUtil.murmurHash(keyBytes, keyStart, keyLength));
+        FastHash.hashBytes(keyBytes, keyStart, keyLength));
   }
 
   public JoinUtil.JoinResult contains(byte[] keyBytes, int keyStart, int keyLength,
