@@ -24,10 +24,10 @@ import org.apache.hadoop.hive.serde2.io.DateWritableV2;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.PrimitiveObjectInspector.PrimitiveCategory;
 import org.apache.hadoop.hive.serde2.objectinspector.primitive.PrimitiveObjectInspectorUtils;
-import org.apache.hive.common.util.FastHash;
+import org.apache.hive.common.util.Murmur3;
 
 /**
- * Hashes Hive constants using the same FastHash representations as HyperLogLog column statistics.
+ * Hashes Hive constants using the same 64-bit Murmur3 hash as HyperLogLog column statistics.
  */
 public class HiveMurmur3Adapter {
 
@@ -47,26 +47,26 @@ public class HiveMurmur3Adapter {
       case INT:
       case LONG:
       case TIMESTAMP:
-        return FastHash.hashLongBigEndian64(PrimitiveObjectInspectorUtils.getLong(objVal, inputOI));
+        return Murmur3.hash64(PrimitiveObjectInspectorUtils.getLong(objVal, inputOI));
       case FLOAT:
       case DOUBLE:
         return hashDouble(PrimitiveObjectInspectorUtils.getDouble(objVal, inputOI));
       case STRING:
       case CHAR:
       case VARCHAR:
-        return FastHash.hashBytes64(PrimitiveObjectInspectorUtils.getString(objVal, inputOI).getBytes());
+        return Murmur3.hash64(PrimitiveObjectInspectorUtils.getString(objVal, inputOI).getBytes());
       case DECIMAL:
         HiveDecimal decimal = PrimitiveObjectInspectorUtils.getHiveDecimal(objVal, inputOI);
         return hashDouble(decimal.doubleValue());
       case DATE:
         DateWritableV2 date = (DateWritableV2) inputOI.getPrimitiveWritableObject(objVal);
-        return FastHash.hashLongBigEndian64(date.getDays());
+        return Murmur3.hash64((long) date.getDays());
       default:
         throw new HiveException("type: " + type + " is not supported");
     }
   }
 
   private static long hashDouble(double value) {
-    return FastHash.hashLongBigEndian64(Double.doubleToLongBits(value));
+    return Murmur3.hash64(Double.doubleToLongBits(value));
   }
 }

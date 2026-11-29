@@ -54,11 +54,18 @@ public class TestHyperLogLog {
     bytes.addBytes(new byte[] {0});
     bytes.addBytes(new byte[] {-1});
     ByteBuffer buffer = ByteBuffer.allocate(Long.BYTES);
-    for (long value : new long[] {Short.MIN_VALUE, Integer.MIN_VALUE, Long.MAX_VALUE,
-        Float.floatToIntBits(-0.0f), Double.doubleToLongBits(Double.NaN), 'é'}) {
-      buffer.putLong(0, value);
-      bytes.addBytes(buffer.array());
-    }
+    buffer.putShort(0, Short.MIN_VALUE);
+    bytes.addBytes(buffer.array(), 0, Short.BYTES);
+    buffer.putInt(0, Integer.MIN_VALUE);
+    bytes.addBytes(buffer.array(), 0, Integer.BYTES);
+    buffer.putLong(0, Long.MAX_VALUE);
+    bytes.addBytes(buffer.array());
+    buffer.putInt(0, Float.floatToIntBits(-0.0f));
+    bytes.addBytes(buffer.array(), 0, Float.BYTES);
+    buffer.putLong(0, Double.doubleToLongBits(Double.NaN));
+    bytes.addBytes(buffer.array());
+    buffer.putChar(0, 'é');
+    bytes.addBytes(buffer.array(), 0, Character.BYTES);
     byte[] padded = "_café_".getBytes(StandardCharsets.UTF_8);
     bytes.addBytes(padded, 1, padded.length - 2);
     assertArrayEquals(typed.serialize(), bytes.serialize());

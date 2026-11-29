@@ -5,9 +5,9 @@ Hive-MR3 upgrade notes
 * Discard or regenerate persisted Hive BloomFilter and BloomKFilter data before
   upgrading. Probing a filter built with the previous hash can produce false
   negatives. Rebuild all inputs before merging persisted filters.
-* Invalidate or regenerate HyperLogLog column statistics stored in the
-  metastore before merging with newly computed sketches. Run ANALYZE TABLE
-  with COMPUTE STATISTICS FOR COLUMNS to regenerate affected statistics.
+* Regenerate HyperLogLog column statistics computed with Rapidhash before
+  merging them with Murmur3 sketches. Run ANALYZE TABLE with COMPUTE
+  STATISTICS FOR COLUMNS to regenerate affected statistics.
 
 ** Sub-task
     * [HIVE-20189] - Separate metastore client code into its own module
