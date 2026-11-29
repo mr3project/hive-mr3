@@ -1,5 +1,11 @@
 Release Notes - Hive - Version 4.2.0
 
+Hive-MR3 upgrade notes
+
+* Discard or regenerate persisted Hive BloomFilter and BloomKFilter data before
+  upgrading. Probing a filter built with the previous hash can produce false
+  negatives. Rebuild all inputs before merging persisted filters.
+
 ** Sub-task
     * [HIVE-20189] - Separate metastore client code into its own module
     * [HIVE-22810] - Add drop scheduled query if exists support

@@ -35,10 +35,8 @@ import java.util.Arrays;
  * of insertions exceed the specified initial number of entries then false positive probability will
  * increase accordingly.
  *
- * Internally, this implementation of bloom filter uses Murmur3 fast non-cryptographic hash
- * algorithm. Although Murmur2 is slightly faster than Murmur3 in Java, it suffers from hash
- * collisions for specific sequence of repeating bytes. Check the following link for more info
- * https://code.google.com/p/smhasher/wiki/MurmurHash2Flaw
+ * Byte keys use Rapidhash and numeric keys use Stafford Mix13.
+ * Discard or regenerate filters serialized by older Hive-MR3 versions before probing or merging.
  */
 public class BloomFilter {
   public static final double DEFAULT_FPP = 0.05;
@@ -107,8 +105,8 @@ public class BloomFilter {
 
     // Lets split up 64-bit hashcode into two 32-bit hash codes and employ the technique mentioned
     // in the above paper
-    long hash64 = val == null ? Murmur3.NULL_HASHCODE :
-        Murmur3.hash64(val, offset, length);
+    long hash64 = val == null ? FastHash.NULL_HASH64 :
+        FastHash.hashBytes64(val, offset, length);
     addHash(hash64);
   }
 
@@ -136,7 +134,7 @@ public class BloomFilter {
   }
 
   public void addLong(long val) {
-    addHash(getLongHash(val));
+    addHash(FastHash.hashLong64(val));
   }
 
   public void addDouble(double val) {
@@ -151,8 +149,8 @@ public class BloomFilter {
   }
 
   public boolean testBytes(byte[] val, int offset, int length) {
-    long hash64 = val == null ? Murmur3.NULL_HASHCODE :
-        Murmur3.hash64(val, offset, length);
+    long hash64 = val == null ? FastHash.NULL_HASH64 :
+        FastHash.hashBytes64(val, offset, length);
     return testHash(hash64);
   }
 
@@ -183,20 +181,7 @@ public class BloomFilter {
   }
 
   public boolean testLong(long val) {
-    return testHash(getLongHash(val));
-  }
-
-  // Thomas Wang's integer hash function
-  // http://web.archive.org/web/20071223173210/http://www.concentric.net/~Ttwang/tech/inthash.htm
-  private long getLongHash(long key) {
-    key = (~key) + (key << 21); // key = (key << 21) - key - 1;
-    key = key ^ (key >> 24);
-    key = (key + (key << 3)) + (key << 8); // key * 265
-    key = key ^ (key >> 14);
-    key = (key + (key << 2)) + (key << 4); // key * 21
-    key = key ^ (key >> 28);
-    key = key + (key << 31);
-    return key;
+    return testHash(FastHash.hashLong64(val));
   }
 
   public boolean testDouble(double val) {

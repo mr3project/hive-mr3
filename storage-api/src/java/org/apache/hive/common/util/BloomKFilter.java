@@ -38,6 +38,7 @@ import org.apache.hadoop.io.IOUtils;
  * Refer {@link BloomKFilter#addBytes(byte[])} for more info.
  *
  * This implementation has much lesser L1 data cache misses than {@link BloomFilter}.
+ * Discard or regenerate filters serialized by older Hive-MR3 versions before probing or merging.
  */
 public class BloomKFilter {
   public static final float DEFAULT_FPP = 0.05f;
@@ -116,8 +117,8 @@ public class BloomKFilter {
 
     // Lets split up 64-bit hashcode into two 32-bit hash codes and employ the technique mentioned
     // in the above paper
-    long hash64 = val == null ? Murmur3.NULL_HASHCODE :
-      Murmur3.hash64(val, offset, length);
+    long hash64 = val == null ? FastHash.NULL_HASH64 :
+      FastHash.hashBytes64(val, offset, length);
     addHash(hash64);
   }
 
@@ -158,17 +159,16 @@ public class BloomKFilter {
   }
 
   public void addByte(byte val) {
-    addBytes(new byte[]{val});
+    addHash(FastHash.hashByte64(val));
   }
 
   public void addInt(int val) {
-    addHash(Murmur3.hash64(val));
+    addHash(FastHash.hashLong64(val));
   }
 
 
   public void addLong(long val) {
-    // puts long in little endian order
-    addHash(Murmur3.hash64(val));
+    addHash(FastHash.hashLong64(val));
   }
 
   public void addFloat(float val) {
@@ -188,8 +188,8 @@ public class BloomKFilter {
   }
 
   public boolean testBytes(byte[] val, int offset, int length) {
-    long hash64 = val == null ? Murmur3.NULL_HASHCODE :
-      Murmur3.hash64(val, offset, length);
+    long hash64 = val == null ? FastHash.NULL_HASH64 :
+      FastHash.hashBytes64(val, offset, length);
     return testHash(hash64);
   }
 
@@ -237,15 +237,15 @@ public class BloomKFilter {
   }
 
   public boolean testByte(byte val) {
-    return testBytes(new byte[]{val});
+    return testHash(FastHash.hashByte64(val));
   }
 
   public boolean testInt(int val) {
-    return testHash(Murmur3.hash64(val));
+    return testHash(FastHash.hashLong64(val));
   }
 
   public boolean testLong(long val) {
-    return testHash(Murmur3.hash64(val));
+    return testHash(FastHash.hashLong64(val));
   }
 
   public boolean testFloat(float val) {

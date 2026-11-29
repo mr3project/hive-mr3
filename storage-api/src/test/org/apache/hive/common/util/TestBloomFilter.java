@@ -36,6 +36,26 @@ public class TestBloomFilter {
   private static final int COUNT = 100;
   Random rand = new Random(123);
 
+  @Test
+  public void testByteSlicesAndNumericValuesAfterSerialization() throws Exception {
+    BloomFilter filter = BloomFilter.build(100);
+    filter.addBytes(null, -1, -1);
+    filter.addBytes(new byte[] {1, 2, 3, 4}, 1, 2);
+    filter.addBytes(new byte[] {5}, 1, 0);
+    filter.addLong(0L);
+    filter.addLong(Long.MIN_VALUE);
+    filter.addDouble(-0.0);
+    ByteArrayOutputStream serialized = new ByteArrayOutputStream();
+    BloomFilter.serialize(serialized, filter);
+    BloomFilter restored = BloomFilter.deserialize(new ByteArrayInputStream(serialized.toByteArray()));
+    assertTrue(restored.testBytes(null, -1, -1));
+    assertTrue(restored.test(new byte[] {2, 3}));
+    assertTrue(restored.test(new byte[0]));
+    assertTrue(restored.testLong(0L));
+    assertTrue(restored.testLong(Long.MIN_VALUE));
+    assertTrue(restored.testDouble(-0.0));
+  }
+
   @Test(expected = IllegalArgumentException.class)
   public void testBloomIllegalArg1() {
     BloomFilter bf = BloomFilter.build(0, 0);
