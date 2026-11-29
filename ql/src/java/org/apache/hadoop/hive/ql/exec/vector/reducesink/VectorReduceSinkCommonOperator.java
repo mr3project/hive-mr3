@@ -57,7 +57,7 @@ import org.apache.hadoop.hive.serde2.lazybinary.fast.LazyBinarySerializeWrite;
 import org.apache.hadoop.hive.serde2.typeinfo.TypeInfo;
 import org.apache.hadoop.io.BytesWritable;
 import org.apache.hadoop.io.WritableComparator;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 import org.apache.hadoop.mapred.OutputCollector;
 import org.apache.tez.runtime.library.api.KeyValueWriterEdge.WriteValueBytes;
 import org.slf4j.Logger;
@@ -651,7 +651,7 @@ public abstract class VectorReduceSinkCommonOperator extends TerminalOperator<Re
 
         final int keyLength = vectorShuffleRowKeyOutput.getLength();
         setVectorShuffleRowKey(vectorShuffleRowKeyOutput.getData(), 0, keyLength,
-            Murmur3.hash32(vectorShuffleRowKeyOutput.getData(), 0, keyLength, 0), tag);
+            FastHash.hashShuffleKey(vectorShuffleRowKeyOutput.getData(), 0, keyLength), tag);
       }
 
       if (isEmptyValue) {

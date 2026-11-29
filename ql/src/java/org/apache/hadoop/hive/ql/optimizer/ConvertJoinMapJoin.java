@@ -912,7 +912,7 @@ public class ConvertJoinMapJoin implements SemanticNodeProcessor {
 
     /* As SMB replaces last RS op from the joining branches and the JOIN op with MERGEJOIN, we need to ensure
      * the RS before these RS, in both branches, are partitioning using same hash generator. It
-     * differs depending on ReducerTraits.UNIFORM i.e. ReduceSinkOperator#computeMurmurHash or
+     * differs depending on ReducerTraits.UNIFORM i.e. ReduceSinkOperator#computeUniformHash or
      * ReduceSinkOperator#computeHashCode, leading to different code for same value. Skip SMB join in such cases.
      */
     Boolean prevRsHasUniformTrait = null;

@@ -23,7 +23,7 @@ import org.apache.hadoop.hive.serde2.ByteStream.Output;
 import org.apache.hadoop.hive.serde2.fast.SerializeWrite;
 
 import com.google.common.base.Preconditions;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 /**
  * Implementation of base serialization interface.
@@ -92,10 +92,7 @@ public abstract class VectorKeySeriesSerializedImpl<T extends SerializeWrite>
 
   /**
    * Batch compute the hash codes for all the serialized keys.
-   *
-   * NOTE: MAJOR MAJOR ASSUMPTION:
-   *     We use Murmur3.hash32(seed=0) across the board for the ReduceSink UNIFORM distribution.
-   *     Previous use of HashCodeUtil is deprecated.
+   * Uniform ReduceSink operators share this hash of the serialized distribution key.
    */
   protected void computeSerializedHashCodes() {
     int offset = 0;
@@ -103,7 +100,7 @@ public abstract class VectorKeySeriesSerializedImpl<T extends SerializeWrite>
     byte[] bytes = output.getData();
     for (int i = 0; i < nonNullKeyCount; i++) {
       keyLength = serializedKeyLengths[i];
-      hashCodes[i] = Murmur3.hash32(bytes, offset, keyLength, 0);
+      hashCodes[i] = FastHash.hashShuffleKey(bytes, offset, keyLength);
       offset += keyLength;
     }
   }
