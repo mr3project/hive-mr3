@@ -43,7 +43,6 @@ import org.apache.calcite.rel.core.Project;
 import org.apache.calcite.rel.core.SetOp;
 import org.apache.calcite.rel.core.Sort;
 import org.apache.calcite.rel.core.Spool;
-import org.apache.calcite.rel.core.TableSpool;
 import org.apache.calcite.rel.core.Window.RexWinAggCall;
 import org.apache.calcite.rel.rules.MultiJoin;
 import org.apache.calcite.rel.type.RelDataType;
@@ -259,16 +258,6 @@ public class PlanModifierForASTConv {
     public RelNode visit(HiveJdbcConverter conv) {
       aliases.add(conv.getTableScan().getHiveTableScan().getTableAlias().toLowerCase());
       return conv;
-    }
-
-    @Override
-    public RelNode visit(final RelNode rel) {
-      if (rel instanceof TableSpool spool) {
-        aliases.add(spool.getTable().getQualifiedName().getLast().toLowerCase());
-        // The CTE body has its own alias scope.
-        return new SelfJoinHandler().visitChildren(spool);
-      }
-      return super.visit(rel);
     }
   }
 

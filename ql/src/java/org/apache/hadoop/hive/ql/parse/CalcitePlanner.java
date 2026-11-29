@@ -89,6 +89,7 @@ import org.apache.calcite.rel.metadata.ChainedRelMetadataProvider;
 import org.apache.calcite.rel.metadata.JaninoRelMetadataProvider;
 import org.apache.calcite.rel.metadata.RelMetadataProvider;
 import org.apache.calcite.rel.metadata.RelMetadataQuery;
+import org.apache.calcite.rel.rules.DateRangeRules;
 import org.apache.calcite.rel.rules.FilterMergeRule;
 import org.apache.calcite.rel.rules.JoinToMultiJoinRule;
 import org.apache.calcite.rel.rules.ProjectMergeRule;
@@ -2345,6 +2346,10 @@ public class CalcitePlanner extends SemanticAnalyzer {
           HiveSearchRules.PROJECT_SEARCH_EXPAND,
           HiveSearchRules.FILTER_SEARCH_EXPAND,
           HiveSearchRules.JOIN_SEARCH_EXPAND);
+
+      // 7. Rewrite date predicates before JDBC pushdown.
+      generatePartialProgram(program, false, HepMatchOrder.DEPTH_FIRST,
+          new DateRangeRules.FilterDateRangeRule(HiveRelFactories.HIVE_BUILDER));
 
       // 8. Apply JDBC transformation rules
       if (conf.getBoolVar(ConfVars.HIVE_ENABLE_JDBC_PUSHDOWN)) {
