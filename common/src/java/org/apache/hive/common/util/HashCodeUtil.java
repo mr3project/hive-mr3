@@ -49,8 +49,7 @@ public class HashCodeUtil {
 
   @Deprecated
   public static int calculateBytesHashCode(byte[] keyBytes, int keyStart, int keyLength) {
-    // Don't use this for ReduceSinkOperators
-    return murmurHash(keyBytes, keyStart, keyLength);
+    return FastHash.hashBytes(keyBytes, keyStart, keyLength);
   }
 
   public static void calculateBytesArrayHashCodes(byte[][] bytesArrays,
@@ -58,7 +57,7 @@ public class HashCodeUtil {
 
     for (int i = 0; i < count; i++) {
       int batchIndex = valueSelected[i];
-      hashCodes[i] = murmurHash(bytesArrays[batchIndex], starts[batchIndex],
+      hashCodes[i] = FastHash.hashBytes(bytesArrays[batchIndex], starts[batchIndex],
           lengths[batchIndex]);
     }
   }

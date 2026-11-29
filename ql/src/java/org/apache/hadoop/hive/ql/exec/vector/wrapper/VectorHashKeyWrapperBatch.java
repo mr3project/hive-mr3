@@ -79,10 +79,6 @@ public class VectorHashKeyWrapperBatch extends VectorColumnSetInfo {
    */
   private int keysFixedSize;
 
-  /**
-   * Shared hashcontext for all keys in this batch
-   */
-
    /**
    * Returns the compiled fixed size for the key wrappers.
    * @return

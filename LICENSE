@@ -388,8 +388,11 @@ The Bootstrap version used in Hive is Licensed under the Apache License v2.0 so 
 
 For more: https://glyphicons.com/old/license.html#old-halfings-bootstrap
 
-
 For the Rapidhash v3 implementation in FastHash.java:
+
+The Java implementation is adapted from hash4j v0.26.0, copyright 2025
+Dynatrace LLC, licensed under the Apache License, Version 2.0. Rapidhash
+is distributed under the following license.
 
 Copyright 2025 Nicolas De Carli
 
