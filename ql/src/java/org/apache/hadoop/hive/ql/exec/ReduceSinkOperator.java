@@ -52,7 +52,7 @@ import org.apache.hadoop.hive.serde2.objectinspector.StructObjectInspector;
 import org.apache.hadoop.hive.serde2.objectinspector.UnionObjectInspector;
 import org.apache.hadoop.io.*;
 import org.apache.hadoop.mapred.OutputCollector;
-import org.apache.hive.common.util.Murmur3;
+import org.apache.hive.common.util.FastHash;
 
 /**
  * Reduce Sink Operator sends output to the reduce stage.
@@ -330,7 +330,7 @@ public class ReduceSinkOperator extends TerminalOperator<ReduceSinkDesc>
 
       // distKeyLength doesn't include tag, but includes buckNum in cachedKeys[0]
       if (useUniformHash && partitionEval.length > 0) {
-        hashCode = computeMurmurHash(firstKey);
+        hashCode = computeUniformHash(firstKey);
       } else {
         hashCode = computeHashCode(row, bucketNumber);
       }
@@ -412,8 +412,8 @@ public class ReduceSinkOperator extends TerminalOperator<ReduceSinkDesc>
     union.setTag((byte) index);
   }
 
-  protected final int computeMurmurHash(HiveKey firstKey) {
-    return Murmur3.hash32(firstKey.getBytes(), firstKey.getDistKeyLength(), 0);
+  protected final int computeUniformHash(HiveKey firstKey) {
+    return FastHash.hashShuffleKey(firstKey.getBytes(), 0, firstKey.getDistKeyLength());
   }
 
   /**
