@@ -38,7 +38,7 @@ public class Murmur3 {
   private static final Unsafe unsafe = getUnsafe();
   private static final long BASE_OFFSET = unsafe.arrayBaseOffset(byte[].class);
 
-  private static Unsafe getUnsafe() {
+  static Unsafe getUnsafe() {
     try {
       Field f = Unsafe.class.getDeclaredField("theUnsafe");
       f.setAccessible(true);
