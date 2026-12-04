@@ -46,6 +46,7 @@ import org.apache.hive.common.util.FixedSizedObjectPool;
 import org.apache.tez.common.counters.TaskCounter;
 import org.apache.tez.common.counters.TezCounter;
 import org.apache.tez.runtime.library.api.KeyValueReaderEdge;
+import org.apache.tez.runtime.library.api.KeyValueReaderEdge.BufferLease;
 import org.apache.tez.runtime.library.api.LogicalInputEdge;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -199,28 +200,33 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
       if (batch == DONE_SENTINEL) {
         break;
       }
-      LOG.debug("Draining thread {} batchSize {}", partitionId, batch.getSize());
-      for (int i = 0; i < batch.getSize(); i++) {
-        try {
-          VectorMapJoinBatchEntry h = batch.getBatch(i);
-          value.setDirect(h.valueBytes, h.valueOffset, h.valueLength);
-          if (!h.nativeKey) {
-            tableContainer.putRow(h.hashCode,
-                new BytesWritable(h.keyBytes, h.keyOffset, h.keyLength), value);
-          } else if (nativeLongKey) {
-            tableContainer.putRowNative(h.hashCode, h.longKey, h.isNull, value);
-          } else {
-            tableContainer.putRowNative(h.hashCode,
-                h.keyBytes, h.keyOffset, h.keyLength, h.isNull, value);
+      try {
+        LOG.debug("Draining thread {} batchSize {}", partitionId, batch.getSize());
+        for (int i = 0; i < batch.getSize(); i++) {
+          try {
+            VectorMapJoinBatchEntry h = batch.getBatch(i);
+            value.setDirect(h.valueBytes, h.valueOffset, h.valueLength);
+            if (!h.nativeKey) {
+              tableContainer.putRow(h.hashCode,
+                  new BytesWritable(h.keyBytes, h.keyOffset, h.keyLength), value);
+            } else if (nativeLongKey) {
+              tableContainer.putRowNative(h.hashCode, h.longKey, h.isNull, value);
+            } else {
+              tableContainer.putRowNative(h.hashCode,
+                  h.keyBytes, h.keyOffset, h.keyLength, h.isNull, value);
+            }
+          } catch (Exception e) {
+            throw new HiveException("Exception in draining thread put row", e);
           }
-        } catch (Exception e) {
-          throw new HiveException("Exception in draining thread put row", e);
         }
+        totalProcessedEntries += batch.getSize();
+        LOG.debug("Draining thread {} added {} entries", partitionId, batch.getSize());
+        totalEntries.accumulate(batch.getSize());
+      } catch (HiveException | RuntimeException | Error e) {
+        batch.discard();
+        throw e;
       }
-      totalProcessedEntries += batch.getSize();
-      LOG.debug("Draining thread {} added {} entries", partitionId, batch.getSize());
-      totalEntries.accumulate(batch.getSize());
-      // Offer must be at the end as it is resetting the Index(size)
+      // Offering the batch clears the row descriptors and releases their leases.
       this.batchPool.offer(batch);
     }
 
@@ -231,7 +237,7 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
     // Add sentinel at the end of queue
     for (int i = 0; i < numLoadThreads; i++) {
       // add sentinel to the Queue not the batch!
-      loadBatchQueues[i].add(elementBatches[i]);
+      enqueueBatch(i);
       loadBatchQueues[i].add(DONE_SENTINEL);
     }
   }
@@ -278,8 +284,10 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
         throw new HiveException(e);
       }
 
+      boolean batchesNeedCleanup = false;
       try {
         KeyValueReaderEdge kvReader = (KeyValueReaderEdge) input.getReader();
+        kvReader.enableBufferReturns();
 
         HashTableKeyType keyType = ((VectorMapJoinDesc) desc.getVectorDesc()).getHashTableKeyType();
         boolean nativeLongKey = keyType != HashTableKeyType.STRING && keyType != HashTableKeyType.MULTI_KEY;
@@ -299,6 +307,7 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
         // The counter already estimates logical rows, including rows encoded in frames.
         long keyCount = Math.max(estKeyCount, approximateLogicalRecords);
         initHTLoadingService(keyCount);
+        batchesNeedCleanup = true;
 
         VectorMapJoinFastTableContainer tableContainer =
             new VectorMapJoinFastTableContainer(desc, hconf, keyCount, numLoadThreads);
@@ -314,6 +323,7 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
         long receivedEntries = 0;
         long startTime = System.currentTimeMillis();
         while (kvReader.next()) {
+          BufferLease lease = kvReader.getCurrentBufferLease();
           // currentKey, currentValue: backing byte[] arrays of BytesWritable are immutable.
           BytesWritable currentKey = kvReader.getCurrentKey();
           BytesWritable currentValue = kvReader.getCurrentValue();
@@ -323,13 +333,13 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
             batchReader.set(currentValue);
             logicalRows = batchReader.getRowCount();
             while (batchReader.next()) {
-              queueEntry(batchReader.createEntry());
+              queueEntry(batchReader.createEntry(), lease);
             }
           } else {
             queueEntry(new VectorMapJoinBatchEntry(tableContainer.getHashCode(currentKey),
                 false, false, 0,
                 currentKey.getBytesRaw(), currentKey.getOffset(), currentKey.getLength(),
-                currentValue.getBytesRaw(), currentValue.getOffset(), currentValue.getLength()));
+                currentValue.getBytesRaw(), currentValue.getOffset(), currentValue.getLength()), lease);
           }
           receivedEntries += logicalRows;
           checkLoadProgress(tableContainer, inputName, receivedEntries, logicalRows,
@@ -346,6 +356,7 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
         for (Future<?> loadTask : loadTasks) {
           loadTask.get();
         }
+        batchesNeedCleanup = false;
         assert totalEntries.get() == receivedEntries;
         batchPool.clear();
         LOG.info("Total received entries: {} Threads {} HT entries: {}", receivedEntries, numLoadThreads, totalEntries.get());
@@ -374,15 +385,40 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
         if (loadExecService != null && !loadExecService.isTerminated()) {
           loadExecService.shutdownNow();
         }
+        if (batchesNeedCleanup) {
+          discardPendingBatches();
+        }
       }
     }
   }
 
-  private void queueEntry(VectorMapJoinBatchEntry entry) {
+  private void queueEntry(VectorMapJoinBatchEntry entry, BufferLease lease) {
     int partitionId = ((int) entry.hashCode >>> partitionShift) & partitionMask;
-    if (elementBatches[partitionId].addElement(entry)) {
-      loadBatchQueues[partitionId].add(elementBatches[partitionId]);
+    if (elementBatches[partitionId].addElement(entry, lease)) {
+      enqueueBatch(partitionId);
       elementBatches[partitionId] = batchPool.take();
+    }
+  }
+
+  private void enqueueBatch(int partitionId) {
+    loadBatchQueues[partitionId].add(elementBatches[partitionId]);
+    elementBatches[partitionId] = null;
+  }
+
+  private void discardPendingBatches() {
+    for (int i = 0; i < numLoadThreads; i++) {
+      HashTableElementBatch staged = elementBatches[i];
+      if (staged != null) {
+        elementBatches[i] = null;
+        staged.discard();
+      }
+      // Polling transfers ownership from the queue, just as take() does for a worker.
+      HashTableElementBatch queued;
+      while ((queued = loadBatchQueues[i].poll()) != null) {
+        if (queued != DONE_SENTINEL) {
+          queued.discard();
+        }
+      }
     }
   }
 
@@ -410,6 +446,7 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
 
     private static final int BATCH_SIZE = VectorizedRowBatch.DEFAULT_SIZE;
     private final VectorMapJoinBatchEntry[] batch;
+    private final List<BufferLease> leases = new ArrayList<>();
     private int currentIndex;
 
     public HashTableElementBatch() {
@@ -417,8 +454,14 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
       this.currentIndex = 0;
     }
 
-    public boolean addElement(VectorMapJoinBatchEntry h) {
+    public boolean addElement(VectorMapJoinBatchEntry h, BufferLease lease) {
       assert currentIndex < BATCH_SIZE;
+      // The reader emits all rows backed by one lease before moving to the next one.
+      if (lease != null && (leases.isEmpty() || leases.getLast() != lease)) {
+        assert !leases.contains(lease);
+        leases.add(lease);
+        lease.retain();
+      }
       this.batch[this.currentIndex++] = h;
       return (this.currentIndex == BATCH_SIZE);
     }
@@ -433,8 +476,25 @@ public class VectorMapJoinFastHashTableLoader implements org.apache.hadoop.hive.
 
     public void reset() {
       // In particular, release references to shared frame arrays after insertion.
+      clear(false);
+    }
+
+    public void discard() {
+      clear(true);
+    }
+
+    private void clear(boolean discard) {
       Arrays.fill(batch, 0, currentIndex, null);
       this.currentIndex = 0;
+      for (int i = 0; i < leases.size(); i++) {
+        BufferLease lease = leases.get(i);
+        if (discard) {
+          lease.discard();
+        } else {
+          lease.release();
+        }
+      }
+      leases.clear();
     }
   }
 }

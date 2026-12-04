@@ -28,6 +28,7 @@ import java.util.TreeMap;
 
 import org.apache.hadoop.hive.llap.LlapUtil;
 import org.apache.tez.runtime.api.ReaderEdge;
+import org.apache.tez.runtime.library.api.KeyValueReaderEdge;
 import org.apache.tez.runtime.library.api.LogicalInputEdge;
 import org.apache.tez.runtime.library.api.LogicalOutputEdge;
 import org.slf4j.Logger;
@@ -274,14 +275,17 @@ public class ReduceRecordProcessor extends RecordProcessor {
     reducer.getParentOperators().clear();
     reducer.setParentOperators(null); // clear out any parents as reducer is the root
 
-    TableDesc keyTableDesc = redWork.getKeyDesc();
-    LogicalInputEdge input = (LogicalInputEdge)inputs.get(inputName);
-    ReaderEdge reader = input.getReader();
-
-    sources[tag] = new ReduceRecordSource();
     // Only the big table input source should be vectorized (if applicable)
     // Note this behavior may have to change if we ever implement a vectorized merge join
     boolean vectorizedRecordSource = (tag == bigTablePosition) && redWork.getVectorMode();
+    TableDesc keyTableDesc = redWork.getKeyDesc();
+    LogicalInputEdge input = (LogicalInputEdge)inputs.get(inputName);
+    ReaderEdge reader = input.getReader();
+    if (vectorizedRecordSource && reader instanceof KeyValueReaderEdge keyValueReader) {
+      keyValueReader.enableBufferReturns();
+    }
+
+    sources[tag] = new ReduceRecordSource();
     // MergeJoinWork stores each input in a separate ReduceWork at descriptor index 0, while a
     // multi-tag ReduceWork uses the input tag as its descriptor index.
     VectorizedRowBatchCtx batchContext =
