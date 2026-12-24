@@ -492,17 +492,18 @@ public class DAGUtils {
       // set up the operator plan. (before setting up splits on the AM)
       Utilities.setMapWork(vertexJobConf, mapWork, mr3ScratchDir, false);
 
+      // V contains the vertex overrides relative to the common job conf (C).
       Configuration vertexJobConfDiff = getConfForInputBuilder(vertexJobConf, commonJobConf, inputFormatClass);
       // if we're generating the splits in the AM, we just need to set the correct plugin.
       if (groupSplitsInInputInitializer) {
-        // Not setting a payload, since the MRInput payload is the same and can be accessed.
-        InputInitializerDescriptor descriptor = InputInitializerDescriptor.create(
+        // the builder sends V + I to the initializer and I to the input
+        InputInitializerDescriptor initializer = InputInitializerDescriptor.create(
             HiveSplitGenerator.class.getName());
-        // MRInputLegacy eventually creates MRInputUserPayloadProto, so we store 'diffConf = vertexJobConf - commonJobConf'
         dataSource = MRInputLegacy
             .createConfigBuilder(vertexJobConfDiff, inputFormatClass)
             .groupSplits(true)
-            .setCustomInitializerDescriptor(descriptor).build();
+            .setCustomInitializerDescriptor(initializer).build();
+        assert dataSource.getInputInitializerDescriptor().getUserPayload().hasPayload();
       } else {
         // Not HiveInputFormat, or a custom VertexManager will take care of grouping splits
         if (vertexHasCustomInput && vertexType == VertexType.MULTI_INPUT_UNINITIALIZED_EDGES) {
@@ -660,23 +661,23 @@ public class DAGUtils {
 
   private ByteString createConfPayload(JobConf vertexJobConf, JobConf commonJobConf, String payloadType)
       throws IOException {
-    Configuration diffConf = computeDiffConf(vertexJobConf, commonJobConf);
-    ByteString payload = TezUtils.createByteStringFromConf(diffConf);
+    Configuration vertexJobConfDiff = computeDiffConf(vertexJobConf, commonJobConf);
+    ByteString payload = TezUtils.createByteStringFromConf(vertexJobConfDiff);
     return payload;
   }
 
   private Configuration computeDiffConf(JobConf vertexJobConf, JobConf commonJobConf) {
-    Configuration diffConf = new Configuration(false);
+    Configuration vertexJobConfDiff = new Configuration(false);
 
     for (Map.Entry<String, String> entry : vertexJobConf) {
       String key = entry.getKey();
       String value = entry.getValue();
       if (value != null && !StringUtils.equals(value, commonJobConf.get(key))) {
-        diffConf.set(key, value);
+        vertexJobConfDiff.set(key, value);
       }
     }
 
-    return diffConf;
+    return vertexJobConfDiff;
   }
 
   private boolean containsPerVertexCache(BaseWork baseWork) {

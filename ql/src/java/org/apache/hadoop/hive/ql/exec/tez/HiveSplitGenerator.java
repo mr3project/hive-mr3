@@ -89,7 +89,7 @@ public class HiveSplitGenerator extends InputInitializer {
   private static final Logger LOG = LoggerFactory.getLogger(HiveSplitGenerator.class);
 
   private final DynamicPartitionPruner pruner;
-  private Configuration conf;
+  private Configuration inputJobConf;
   private JobConf jobConf;
   private MRInputUserPayloadProto userPayloadProto;
   private MapWork work;
@@ -99,24 +99,24 @@ public class HiveSplitGenerator extends InputInitializer {
 
   private boolean generateSingleSplit;
 
-  public HiveSplitGenerator(Configuration conf, MapWork work, final boolean generateSingleSplit) throws IOException {
-    this(conf, work, generateSingleSplit, null);
+  public HiveSplitGenerator(Configuration inputJobConf, MapWork work, final boolean generateSingleSplit) throws IOException {
+    this(inputJobConf, work, generateSingleSplit, null);
   }
 
-  public HiveSplitGenerator(Configuration conf, MapWork work, final boolean generateSingleSplit, Integer numSplits)
+  public HiveSplitGenerator(Configuration inputJobConf, MapWork work, final boolean generateSingleSplit, Integer numSplits)
       throws IOException {
     super(null);
 
-    this.conf = conf;
+    this.inputJobConf = inputJobConf;
     this.work = work;
-    this.jobConf = new JobConf(conf);
+    this.jobConf = new JobConf(inputJobConf);
     this.generateSingleSplit = generateSingleSplit;
 
     // Assuming grouping enabled always.
     userPayloadProto = MRInputUserPayloadProto.newBuilder().setGroupingEnabled(true).build();
 
     this.splitLocationProvider =
-        Utils.getSplitLocationProvider(conf, work.getCacheAffinity(), LOG);
+        Utils.getSplitLocationProvider(inputJobConf, work.getCacheAffinity(), LOG);
     LOG.info("SplitLocationProvider: " + splitLocationProvider);
 
     // Read all credentials into the credentials instance stored in JobConf.
@@ -141,24 +141,25 @@ public class HiveSplitGenerator extends InputInitializer {
 
   @VisibleForTesting
   void prepare(InputInitializerContext initializerContext) throws IOException, SerDeException {
-    // userPayloadProto (MRInputUserPayloadProto) contains 'vertexJobConf - commonJobConf'
-    userPayloadProto = MRInputHelpers.parseMRInputPayload(initializerContext.getInputUserPayload());
+    // The initializer payload contains the vertex and input overrides (V + I).
+    userPayloadProto = MRInputHelpers.parseMRInputPayload(initializerContext.getUserPayload());
 
     com.datamonad.mr3.DAGAPI.ConfigurationProto commonJobConf = initializerContext.getCommonJobConf();
     if (commonJobConf != null) {
-      this.conf = new Configuration(false);
+      // inputJobConf = C + (V + I)
+      this.inputJobConf = new Configuration(false);
       for (com.datamonad.mr3.DAGAPI.KeyValueProto kv : commonJobConf.getConfKeyValuesList()) {
-        this.conf.set(kv.getKey(), kv.getValue());
+        this.inputJobConf.set(kv.getKey(), kv.getValue());
       }
-      Configuration vertexJobConfDiff = TezUtils.createConfFromByteString(userPayloadProto.getConfigurationBytes());
-      // do not use conf.addResource()
-      for (Map.Entry<String, String> kv : vertexJobConfDiff) {
-        this.conf.set(kv.getKey(), kv.getValue());
+      Configuration vertexAndInputJobConfDiff = TezUtils.createConfFromByteString(userPayloadProto.getConfigurationBytes());
+      // do not use inputJobConf.addResource()
+      for (Map.Entry<String, String> kv : vertexAndInputJobConfDiff) {
+        this.inputJobConf.set(kv.getKey(), kv.getValue());
       }
     } else {
-      this.conf = TezUtils.createConfFromByteString(userPayloadProto.getConfigurationBytes());
+      this.inputJobConf = TezUtils.createConfFromByteString(userPayloadProto.getConfigurationBytes());
     }
-    this.jobConf = new JobConf(conf);
+    this.jobConf = new JobConf(inputJobConf);
 
     // Read all credentials into the credentials instance stored in JobConf.
     ShimLoader.getHadoopShims().getMergedCredentials(jobConf);
@@ -166,7 +167,7 @@ public class HiveSplitGenerator extends InputInitializer {
     this.work = Utilities.getMapWork(jobConf);
 
     this.splitLocationProvider =
-        Utils.getSplitLocationProvider(conf, work.getCacheAffinity(), initializerContext, LOG);
+        Utils.getSplitLocationProvider(inputJobConf, work.getCacheAffinity(), initializerContext, LOG);
     LOG.info("{}/{}: {}", initializerContext.getDAGName(), initializerContext.getInputName(), splitLocationProvider);
   }
 
@@ -183,7 +184,7 @@ public class HiveSplitGenerator extends InputInitializer {
     Utilities.setMapWork(jobConf, work);
     try {
       boolean sendSerializedEvents =
-          conf.getBoolean("mapreduce.tez.input.initializer.serialize.event.payload", true);
+          inputJobConf.getBoolean("mapreduce.tez.input.initializer.serialize.event.payload", true);
 
       // perform dynamic partition pruning
       if (pruner != null) {
@@ -192,9 +193,9 @@ public class HiveSplitGenerator extends InputInitializer {
       }
 
       InputSplitInfoMem inputSplitInfo = null;
-      boolean generateConsistentSplits = HiveConf.getBoolVar(conf, HiveConf.ConfVars.HIVE_TEZ_GENERATE_CONSISTENT_SPLITS);
+      boolean generateConsistentSplits = HiveConf.getBoolVar(inputJobConf, HiveConf.ConfVars.HIVE_TEZ_GENERATE_CONSISTENT_SPLITS);
       LOG.info("GenerateConsistentSplitsInHive=" + generateConsistentSplits);
-      String realInputFormatName = conf.get("mapred.input.format.class");
+      String realInputFormatName = inputJobConf.get("mapred.input.format.class");
       boolean groupingEnabled = userPayloadProto.getGroupingEnabled();
       if (groupingEnabled) {
         // Need to instantiate the realInputFormat
@@ -204,10 +205,10 @@ public class HiveSplitGenerator extends InputInitializer {
 
         int availableSlots = getAvailableSlotsCalculator().getAvailableSlots();
 
-        if (HiveConf.getLongVar(conf, HiveConf.ConfVars.MAPRED_MIN_SPLIT_SIZE, 1) <= 1) {
+        if (HiveConf.getLongVar(inputJobConf, HiveConf.ConfVars.MAPRED_MIN_SPLIT_SIZE, 1) <= 1) {
           // broken configuration from mapred-default.xml
           // Hive-MR3: we do not use DFSConfigKeys.DFS_BLOCK_SIZE_DEFAULT because Hive-MR3 targets S3 as well.
-          final long preferredSplitSize = conf.getLong(
+          final long preferredSplitSize = inputJobConf.getLong(
               TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_MIN_SIZE,
               TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_MIN_SIZE_DEFAULT);
           HiveConf.setLongVar(jobConf, HiveConf.ConfVars.MAPRED_MIN_SPLIT_SIZE, preferredSplitSize);
@@ -219,13 +220,13 @@ public class HiveSplitGenerator extends InputInitializer {
         if (numSplits.isPresent()) {
           waves = numSplits.get().floatValue() / availableSlots;
         } else {
-          waves = conf.getFloat(TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_WAVES,
+          waves = inputJobConf.getFloat(TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_WAVES,
               TezMapReduceSplitsGrouper.TEZ_GROUPING_SPLIT_WAVES_DEFAULT);
         }
 
         InputSplit[] splits;
         if (generateSingleSplit &&
-            HiveConf.getVar(conf, HiveConf.ConfVars.HIVE_TEZ_INPUT_FORMAT).equals(HiveInputFormat.class.getName())) {
+            HiveConf.getVar(inputJobConf, HiveConf.ConfVars.HIVE_TEZ_INPUT_FORMAT).equals(HiveInputFormat.class.getName())) {
           MapWork mapWork = Utilities.getMapWork(jobConf);
           List<Path> paths = Utilities.getInputPathsTez(jobConf, mapWork);
           FileSystem fs = paths.get(0).getFileSystem(jobConf);
@@ -305,7 +306,7 @@ public class HiveSplitGenerator extends InputInitializer {
         }
 
         Multimap<Integer, InputSplit> groupedSplits =
-            splitGrouper.generateGroupedSplits(jobConf, conf, splits, waves, availableSlots, splitLocationProvider);
+            splitGrouper.generateGroupedSplits(jobConf, inputJobConf, splits, waves, availableSlots, splitLocationProvider);
         // And finally return them in a flat array
         InputSplit[] flatSplits = groupedSplits.values().toArray(new InputSplit[0]);
         LOG.info("Number of split groups: " + flatSplits.length);
@@ -453,10 +454,10 @@ public class HiveSplitGenerator extends InputInitializer {
   }
 
   private AvailableSlotsCalculator getAvailableSlotsCalculator() throws Exception {
-    Class<?> clazz = Class.forName(HiveConf.getVar(conf, HiveConf.ConfVars.HIVE_SPLITS_AVAILABLE_SLOTS_CALCULATOR_CLASS),
+    Class<?> clazz = Class.forName(HiveConf.getVar(inputJobConf, HiveConf.ConfVars.HIVE_SPLITS_AVAILABLE_SLOTS_CALCULATOR_CLASS),
             true, Utilities.getSessionSpecifiedClassLoader());
     AvailableSlotsCalculator slotsCalculator = (AvailableSlotsCalculator) ReflectionUtil.newInstance(clazz, null);
-    slotsCalculator.initialize(conf, this);
+    slotsCalculator.initialize(inputJobConf, this);
     return slotsCalculator;
   }
 }

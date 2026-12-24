@@ -151,13 +151,9 @@ public class TezProcessor extends AbstractLogicalIOProcessor {
     perfLogger.perfLogBegin(CLASS_NAME, PerfLogger.TEZ_INITIALIZE_PROCESSOR);
 
     ProcessorContext processorContext = getContext();
-    Configuration commonJobConf = processorContext.getCommonJobConf(false);
-    Configuration vertexJobConfDiff = processorContext.getConfigurationFromUserPayload(false);
+    Configuration vertexJobConf = processorContext.getConfigurationFromUserPayload(false);
     this.jobConf = new JobConf(false);
-    for (Map.Entry<String, String> kv : commonJobConf) {
-      this.jobConf.set(kv.getKey(), kv.getValue());
-    }
-    for (Map.Entry<String, String> kv : vertexJobConfDiff) {
+    for (Map.Entry<String, String> kv : vertexJobConf) {
       this.jobConf.set(kv.getKey(), kv.getValue());
     }
 
