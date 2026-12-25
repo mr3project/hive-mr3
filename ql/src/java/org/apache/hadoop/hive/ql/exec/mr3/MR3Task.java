@@ -484,6 +484,18 @@ public class MR3Task {
     // Get all user jars from tezWork (e.g. input format stuff).
     // jobConf updated with "tmpjars" and credentials
     String[] inputOutputJars = tezWork.configureJobConfAndExtractJars(jobConf);
+    Set<Path> sessionJarSources = mr3Session.getSessionJarSources();
+    if (inputOutputJars != null && !sessionJarSources.isEmpty()) {
+      // Session JARs are immutable.
+      // Other paths still require digest validation even if names match.
+      List<String> remainingJars = new ArrayList<>();
+      for (String jar : inputOutputJars) {
+        if (!sessionJarSources.contains(DAGUtils.qualifyResourceSource(new Path(jar), jobConf))) {
+          remainingJars.add(jar);
+        }
+      }
+      inputOutputJars = remainingJars.toArray(new String[0]);
+    }
 
     Map<String, LocalResource> inputOutputLocalResources;
     Map<String, LocalResourcePayload> inputOutputLocalResourcePayloads = new HashMap<>();

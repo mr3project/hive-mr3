@@ -34,6 +34,7 @@ import org.apache.hadoop.yarn.api.records.LocalResource;
 import com.datamonad.mr3.api.client.MR3SessionClient;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public interface MR3Session {
@@ -85,6 +86,9 @@ public interface MR3Session {
    * @return session scratch Directory
    */
   Path getSessionScratchDir();
+
+  // qualified source paths of JARs localized at session initialization
+  Set<Path> getSessionJarSources();
 
   boolean isRunningFromApplicationReport();
 

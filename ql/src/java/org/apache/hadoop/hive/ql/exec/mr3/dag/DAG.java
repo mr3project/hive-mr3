@@ -27,7 +27,6 @@ import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.ql.exec.mr3.DAGUtils;
-import org.apache.hadoop.hive.ql.exec.mr3.MR3QueryTiming;
 import org.apache.hadoop.hive.ql.exec.mr3.llap.LLAPDaemonProcessor;
 import org.apache.hadoop.hive.ql.exec.mr3.llap.LLAPDaemonVertexManagerPlugin;
 import org.apache.hadoop.mapred.JobConf;
@@ -54,6 +53,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -69,6 +69,7 @@ public class DAG {
   final private String queryId;
 
   final private Map<String, LocalResource> localResources = new HashMap<>();
+  private final Set<String> sessionResourceNames = new HashSet<>();
   final private Map<String, ByteString> localResourceDigests = new HashMap<>();
   final private Map<String, LocalResourcePayload> localResourcePayloads = new HashMap<>();
   final private Map<String, Vertex> vertices = new HashMap<String, Vertex>();
@@ -140,29 +141,39 @@ public class DAG {
     Preconditions.checkArgument(localResources.keySet().equals(contents.keySet()),
         "Local resource and payload names must match");
     for (String name : localResources.keySet()) {
+      LocalResource lr = localResources.get(name);
       LocalResourcePayload payload = contents.get(name);
-      addLocalResource(name, localResources.get(name), payload.digest());
+      ByteString digest = payload.digest();
+      checkLocalResource(name, digest);
+      this.localResources.putIfAbsent(name, lr);
+      this.localResourceDigests.put(name, digest);
       if (includePayload) {
-        localResourcePayloads.putIfAbsent(name, payload);
+        this.localResourcePayloads.putIfAbsent(name, payload);
       }
     }
   }
 
-  public void addLocalResourcesWithDigests(Map<String, LocalResource> localResources,
+  public void addLocalResourcesWithDigests(Map<String, LocalResource> sessionLocalResources,
       Map<String, ByteString> digests) {
-    Preconditions.checkArgument(localResources.keySet().equals(digests.keySet()),
+    Preconditions.checkArgument(sessionLocalResources.keySet().equals(digests.keySet()),
         "Local resource and digest names must match");
-    for (String name : localResources.keySet()) {
-      addLocalResource(name, localResources.get(name), digests.get(name));
+    for (String name : sessionLocalResources.keySet()) {
+      LocalResource sessionResource = sessionLocalResources.get(name);
+      ByteString digest = digests.get(name);
+      checkLocalResource(name, digest);
+      // prefer the session resource over an identical inline dependency
+      this.localResources.put(name, sessionResource);
+      this.localResourceDigests.put(name, digest);
+      this.sessionResourceNames.add(name);
+      this.localResourcePayloads.remove(name);
     }
   }
 
-  private void addLocalResource(String name, LocalResource localResource, ByteString digest) {
+  private void checkLocalResource(String name, ByteString digest) {
     ByteString existingDigest = localResourceDigests.get(name);
+    assert (existingDigest != null) == localResources.containsKey(name);
     Preconditions.checkArgument(existingDigest == null || existingDigest.equals(digest),
         "Local resource name %s has conflicting content", name);
-    localResources.putIfAbsent(name, localResource);
-    localResourceDigests.putIfAbsent(name, digest);
   }
 
   public Map<String, LocalResourcePayload> getSubmitLocalResourcePayloads() {
@@ -226,8 +237,11 @@ public class DAG {
 
     List<DAGAPI.LocalResourceProto> lrProtos = new ArrayList<DAGAPI.LocalResourceProto>();
     for (Map.Entry<String, LocalResource> entry : localResources.entrySet()) {
+      // MR3 expects no inline payload for session resources.
+      ByteString digest = sessionResourceNames.contains(entry.getKey()) ?
+          ByteString.EMPTY : localResourceDigests.get(entry.getKey());
       DAGAPI.LocalResourceProto proto = ProtoConverters.convertToLocalResourceProto(
-          entry.getKey(), entry.getValue(), localResourceDigests.get(entry.getKey()));
+          entry.getKey(), entry.getValue(), digest);
       lrProtos.add(proto);
     }
 

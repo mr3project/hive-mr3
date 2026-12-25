@@ -136,6 +136,7 @@ import javax.annotation.Nullable;
 import javax.security.auth.login.LoginException;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
@@ -1082,16 +1083,10 @@ public class DAGUtils {
     return javaOpts;
   }
 
-  /**
-   * Primarily used because all LocalResource utilities return List[LocalResources].
-   * MR3Client interface uses Map<String, LocalResources>, thus the reason for this utility
-   */
-  public Map<String, LocalResource> convertLocalResourceListToMap(List<LocalResource> localResourceList) {
-    Map<String, LocalResource> localResourceMap = new HashMap<String, LocalResource>();
-    for ( LocalResource lr: localResourceList ) {
-      localResourceMap.put(getBaseName(lr), lr);
-    }
-    return localResourceMap;
+  public static Path qualifyResourceSource(Path source, Configuration conf) throws IOException {
+    // paths without a scheme refer to local files even if the default FS is remote
+    FileSystem fs = source.toUri().getScheme() == null ? FileSystem.getLocal(conf) : source.getFileSystem(conf);
+    return fs.makeQualified(source);
   }
 
   public Map<String, LocalResource> createInlineLocalResourcesFromConf(
@@ -1165,20 +1160,32 @@ public class DAGUtils {
     }
   }
 
-  private static ByteString sha256(ByteString content) {
+  private static ByteString sha256(ByteString content) throws IOException {
+    return sha256(content.newInput());
+  }
+
+  // read to EOF without closing the caller's stream
+  public static ByteString sha256(InputStream input) throws IOException {
+    MessageDigest digest;
     try {
-      return ByteString.copyFrom(MessageDigest.getInstance("SHA-256").digest(content.toByteArray()));
+      digest = MessageDigest.getInstance("SHA-256");
     } catch (NoSuchAlgorithmException e) {
       throw new IllegalStateException("SHA-256 is not available", e);
     }
+    byte[] buffer = new byte[64 * 1024];
+    int count;
+    while ((count = input.read(buffer)) != -1) {
+      digest.update(buffer, 0, count);
+    }
+    return ByteString.copyFrom(digest.digest());
   }
 
   /*
    * Helper method to create a yarn local resource.
    */
-  private LocalResource createLocalResource(FileSystem remoteFs, Path file,
+  private LocalResource createLocalResource(
+      FileSystem remoteFs, Path file,
       LocalResourceType type, LocalResourceVisibility visibility) throws IOException {
-
     final FileStatus fstat = remoteFs.getFileStatus(file);
 
     URL resourceURL = ConverterUtils.getYarnUrlFromPath(file);
@@ -1290,35 +1297,24 @@ public class DAGUtils {
     return new String[0];
   }
 
-  // TODO: add String[] skipJars
-  /**
-   * Localizes files, archives and jars from a provided array of names.
-   * @param hdfsDirPathStr Destination directory in HDFS.
-   * @param conf Configuration.
-   * @param inputOutputJars The file names to localize.
-   * @return List<LocalResource> local resources to add to execution
-   * @throws IOException when hdfs operation fails.
-   * @throws LoginException when getDefaultDestDir fails with the same exception
-   */
-  public List<LocalResource> localizeTempFiles(Path hdfsDirPathStr, Configuration conf,
-      String[] inputOutputJars) throws IOException, LoginException {
-    List<LocalResource> tmpResources = new ArrayList<LocalResource>();
-    addTempResources(conf, tmpResources, hdfsDirPathStr, LocalResourceType.FILE, inputOutputJars);
-    return tmpResources;
-  }
+  // record original source paths while staging the session JARs
+  // getMr3SessionInitJars() returns hive-exec.jar + HIVE_MR3_AUX_JARS.
+  public void localizeSessionJars(
+      Path scratchDir, Configuration conf,
+      Set<Path> sources,
+      Map<String, LocalResource> resources,
+      Map<String, ByteString> resourceDigests) throws IOException, URISyntaxException {
+    for (String jar : getMr3SessionInitJars(conf)) {
+      Path source = qualifyResourceSource(new Path(jar), conf);
+      Path destination = new Path(scratchDir, getResourceBaseName(source));
+      LocalResource resource = localizeResource(source, destination, LocalResourceType.FILE, conf);
+      String name = getBaseName(resource);
 
-  private void addTempResources(Configuration conf,
-      List<LocalResource> tmpResources, Path hdfsDirPathStr,
-      LocalResourceType type,
-      String[] files) throws IOException {
-    if (files == null) return;
-    for (String file : files) {
-      if (!StringUtils.isNotBlank(file)) {
-        continue;
+      sources.add(source);
+      resources.put(name, resource);
+      try (InputStream input = destination.getFileSystem(conf).open(destination)) {
+        resourceDigests.put(name, sha256(input));
       }
-      Path hdfsFilePath = new Path(hdfsDirPathStr, getResourceBaseName(new Path(file)));
-      LocalResource localResource = localizeResource(new Path(file), hdfsFilePath, type, conf);
-      tmpResources.add(localResource);
     }
   }
 

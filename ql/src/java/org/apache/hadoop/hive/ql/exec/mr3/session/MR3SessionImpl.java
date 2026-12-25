@@ -59,7 +59,6 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -98,10 +97,10 @@ public class MR3SessionImpl implements MR3Session {
   private final Map<String, LocalResource> amLocalResources = new HashMap<String, LocalResource>();
   // keep digests only needed after MR3 accepts LocalResources
   private final Map<String, ByteString> amLocalResourceDigests = new HashMap<>();
-  // Session initialization resources are localized by YARN.
-  // Empty digests reserve their localized names so DAG resources cannot override hive-exec.jar or HIVE_MR3_AUX_JARS.
-  private Map<String, LocalResource> sessionLocalResources = new HashMap<>();
-  private Map<String, ByteString> sessionLocalResourceDigests = new HashMap<>();
+  // resources localized at session initialization
+  private final Set<Path> sessionJarSources = new HashSet<>();
+  private final Map<String, LocalResource> sessionLocalResources = new HashMap<>();
+  private final Map<String, ByteString> sessionLocalResourceDigests = new HashMap<>();
 
   DAGUtils dagUtils = DAGUtils.getInstance();
 
@@ -189,16 +188,10 @@ public class MR3SessionImpl implements MR3Session {
     sessionScratchDir = createSessionScratchDir(sessionId);
     setAmStagingDir(sessionScratchDir);
 
-    // 1. read hiveJarLocalResources
-
-    // getSessionInitJars() returns hive-exec.jar + HIVE_MR3_AUX_JARS
-    List<LocalResource> hiveJarLocalResources =
-        dagUtils.localizeTempFiles(sessionScratchDir, hiveConf, dagUtils.getMr3SessionInitJars(hiveConf));
-    sessionLocalResources = dagUtils.convertLocalResourceListToMap(hiveJarLocalResources);
-    sessionLocalResourceDigests = new HashMap<>();
-    for (String name : sessionLocalResources.keySet()) {
-      sessionLocalResourceDigests.put(name, ByteString.EMPTY);
-    }
+    // sessionLocalResources = hive-exec.jar + HIVE_MR3_AUX_JARS
+    dagUtils.localizeSessionJars(
+        sessionScratchDir, hiveConf,
+        sessionJarSources, sessionLocalResources, sessionLocalResourceDigests);
 
     Credentials sessionCredentials = null;  // null okay because it is passed to scala Option()
     if (dagUtils.shouldAddPathsToCredentials(hiveConf)) {
@@ -215,7 +208,6 @@ public class MR3SessionImpl implements MR3Session {
         sessionId, sessionCredentials, sessionLocalResources, hiveConf);
 
     // These resources are already installed through the session initialization path.
-    // Keep sentinel entries in the AM namespace solely to reject conflicting user resources.
     amLocalResources.putAll(sessionLocalResources);
     amLocalResourceDigests.putAll(sessionLocalResourceDigests);
   }
@@ -326,6 +318,11 @@ public class MR3SessionImpl implements MR3Session {
     return StagingDirUtils.getSystemStagingDirFromBaseStagingDir(baseStagingDir, getApplicationId().toString());
   }
 
+  @Override
+  public synchronized Set<Path> getSessionJarSources() {
+    return sessionJarSources;
+  }
+
   public synchronized Path getSessionScratchDir() {
     return sessionScratchDir;
   }
@@ -376,7 +373,7 @@ public class MR3SessionImpl implements MR3Session {
     String dagUser = UserGroupInformation.getCurrentUser().getShortUserName();
     MR3Conf dagConf = createDagConf(mr3TaskConf, dagUser, dag.getQueryId(), dag.getCommonJobConf());
 
-    // preserve the YARN-localized session resources in the DAG resource namespace
+    // preserve the localized session resources in the DAG resource namespace
     // without adding payloads to SubmitDagRequestProto
     dag.addLocalResourcesWithDigests(currentSessionLocalResources, currentSessionLocalResourceDigests);
 
