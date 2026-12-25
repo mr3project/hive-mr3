@@ -23,10 +23,16 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.commons.collections4.IterableUtils;
 import org.apache.hadoop.hive.common.type.SnapshotContext;
+import org.apache.hadoop.hive.conf.HiveConf;
+import org.apache.hadoop.hive.ql.QueryState;
+import org.apache.hadoop.hive.ql.session.SessionStateUtil;
+import org.apache.iceberg.PartitionStats;
 import org.apache.iceberg.Snapshot;
 import org.apache.iceberg.SnapshotSummary;
+import org.apache.iceberg.Table;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.junit.Before;
 import org.junit.Test;
@@ -67,6 +73,40 @@ public class TestHiveIcebergStorageHandler {
     summary = Maps.newHashMap();
     summary.put(SnapshotSummary.DELETED_RECORDS_PROP, "3");
     Mockito.lenient().when(deleteSnapshot.summary()).thenReturn(summary);
+  }
+
+  @Test
+  public void testBasicStatsAndRowCountsShareOneReadPerSnapshot() {
+    HiveConf conf = new HiveConf();
+    conf.setVar(HiveConf.ConfVars.HIVE_ICEBERG_STATS_SOURCE, "iceberg");
+    HiveIcebergStorageHandler handler = new HiveIcebergStorageHandler();
+    handler.setConf(conf);
+    QueryState query = new QueryState.Builder().withHiveConf(conf).build();
+    org.apache.hadoop.hive.ql.metadata.Table hmsTable = Mockito.mock(org.apache.hadoop.hive.ql.metadata.Table.class);
+    Table table = Mockito.mock(Table.class);
+    when(table.name()).thenReturn("db.t");
+    PartitionStats counters = Mockito.mock(PartitionStats.class);
+    when(counters.dataRecordCount()).thenReturn(11L);
+    List<String> names = List.of("p=1", "p=2");
+
+    try (var state = Mockito.mockStatic(SessionStateUtil.class, Mockito.CALLS_REAL_METHODS);
+         var util = Mockito.mockStatic(IcebergTableUtil.class)) {
+      state.when(() -> SessionStateUtil.getQueryState(conf)).thenReturn(Optional.of(query));
+      util.when(() -> IcebergTableUtil.getTable(conf, hmsTable.getTTable(), false)).thenReturn(table);
+      util.when(() -> IcebergTableUtil.getTableSnapshot(table, hmsTable))
+          .thenReturn(appendSnapshot, appendSnapshot, anySnapshot, anySnapshot);
+      util.when(() -> IcebergTableUtil.readPartitionStats(table, appendSnapshot))
+          .thenReturn(Map.of("p=1", counters, "p=2", counters));
+      util.when(() -> IcebergTableUtil.readPartitionStats(table, anySnapshot)).thenReturn(Map.of());
+
+      assertThat(handler.getAggrBasicStatsFor(hmsTable, names).size(), is(2));
+      assertThat(handler.getRowCount(hmsTable, names), is(Map.of("p=1", 11L, "p=2", 11L)));
+      // A snapshot without a stats file must neither reuse the previous counts nor retry the missing file.
+      assertThat(handler.getAggrBasicStatsFor(hmsTable, names).isEmpty(), is(true));
+      assertThat(handler.getRowCount(hmsTable, names).isEmpty(), is(true));
+      util.verify(() -> IcebergTableUtil.readPartitionStats(table, appendSnapshot));
+      util.verify(() -> IcebergTableUtil.readPartitionStats(table, anySnapshot));
+    }
   }
 
   @Test

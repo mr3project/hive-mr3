@@ -22,14 +22,19 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.Mockito.doReturn;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.hadoop.hive.common.StatsSetupConst;
 import org.apache.hadoop.hive.conf.HiveConf;
 import org.apache.hadoop.hive.conf.HiveConf.ConfVars;
+import org.apache.hadoop.hive.ql.metadata.HiveStorageHandler;
 import org.apache.hadoop.hive.ql.metadata.Partition;
+import org.apache.hadoop.hive.ql.metadata.Table;
+import org.apache.hadoop.hive.ql.parse.PrunedPartitionList;
 import org.apache.hadoop.hive.ql.plan.Statistics.State;
-import org.apache.hadoop.hive.ql.stats.BasicStats;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -63,6 +68,68 @@ public class TestBasicStats {
       doReturn(params).when(tpartition).getParameters();
       return Partish.buildFor(null, partition);
     }
+  }
+
+  @Test
+  public void testStorageHandlerReadsBasicStatsInBulk() {
+    HiveConf conf = new HiveConf();
+    conf.setBoolVar(ConfVars.HIVE_STATS_ESTIMATE_STATS, false);
+    Table table = Mockito.mock(Table.class);
+    HiveStorageHandler handler = Mockito.mock(HiveStorageHandler.class);
+    doReturn(true).when(table).isPartitioned();
+    doReturn(true).when(table).isNonNative();
+    doReturn(handler).when(table).getStorageHandler();
+    doReturn(true).when(handler).canProvideBasicStatistics();
+    doReturn(true).when(handler).canProvidePartitionStatistics(table);
+
+    Partition first = Mockito.mock(Partition.class);
+    Partition second = Mockito.mock(Partition.class);
+    doReturn("p=1").when(first).getName();
+    doReturn("p=2").when(second).getName();
+    LinkedHashSet<Partition> parts = new LinkedHashSet<>(List.of(first, second));
+    List<String> names = List.of("p=1", "p=2");
+    doReturn(Map.of("p=1", Map.of(StatsSetupConst.ROW_COUNT, "7"),
+        "p=2", Map.of(StatsSetupConst.ROW_COUNT, "11"))).when(handler).getAggrBasicStatsFor(table, names);
+    doReturn(Map.of(StatsSetupConst.ROW_COUNT, "18")).when(handler).getBasicStatistics(table);
+
+    AtomicInteger missing = new AtomicInteger();
+    PrunedPartitionList pruned = new PrunedPartitionList(table, parts, List.of("p"), false);
+    assertEquals(18, StatsUtils.getNumRows(conf, List.of(), table, pruned, missing));
+    Mockito.verify(handler).getAggrBasicStatsFor(table, names);
+    Mockito.verify(handler, Mockito.never()).getBasicStatistics(table);
+
+    PrunedPartitionList all = new PrunedPartitionList(table, parts, List.of(), false);
+    assertEquals(18, StatsUtils.getNumRows(conf, List.of(), table, all, missing));
+    Mockito.verify(handler).getBasicStatistics(table);
+    Mockito.verify(handler).getAggrBasicStatsFor(Mockito.eq(table), Mockito.anyList());
+    assertEquals(0, missing.get());
+  }
+
+  @Test
+  public void testProvidedStatsTakePrecedenceOverPartitionParameters() {
+    Map<String, String> partParams = new HashMap<>();
+    partParams.put(StatsSetupConst.ROW_COUNT, "7");
+    Partish partish = partitionPartish(partParams);
+
+    // Stats provided explicitly (e.g. batched via HiveStorageHandler#getAggrBasicStatsFor):
+    // used as-is, no partition parameter reads or mutation.
+    Map<String, String> providedStats = new HashMap<>();
+    providedStats.put(StatsSetupConst.ROW_COUNT, "42");
+
+    assertEquals(42, new BasicStats(partish, providedStats).getNumRows());
+    assertEquals("7", partParams.get(StatsSetupConst.ROW_COUNT));
+
+    // Without provided stats, the partition parameters are read.
+    assertEquals(7, new BasicStats(partish).getNumRows());
+  }
+
+  private static Partish partitionPartish(Map<String, String> params) {
+    Partition partition = Mockito.mock(Partition.class);
+    org.apache.hadoop.hive.metastore.api.Partition tPartition =
+        Mockito.mock(org.apache.hadoop.hive.metastore.api.Partition.class);
+    doReturn(tPartition).when(partition).getTPartition();
+    doReturn(params).when(tPartition).getParameters();
+    return Partish.buildFor(null, partition);
   }
 
   @Test

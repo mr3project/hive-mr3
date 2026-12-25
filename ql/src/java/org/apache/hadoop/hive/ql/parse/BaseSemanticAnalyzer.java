@@ -1679,6 +1679,14 @@ public abstract class BaseSemanticAnalyzer {
     return result;
   }
 
+  /** Non-native partitions are analyzed together at table level. */
+  protected static void validateAnalyzePartitionClause(Table tbl, boolean partitionClausePresent)
+      throws SemanticException {
+    if (partitionClausePresent && tbl.hasNonNativePartitionSupport()) {
+      throw new SemanticException(ErrorMsg.ANALYZE_PARTITION_NON_NATIVE.getMsg());
+    }
+  }
+
   /**
    * Get the partition specs from the tree.
    *

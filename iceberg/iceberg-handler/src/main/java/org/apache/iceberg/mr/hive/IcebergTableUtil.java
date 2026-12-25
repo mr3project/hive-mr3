@@ -20,9 +20,11 @@
 package org.apache.iceberg.mr.hive;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.time.ZoneId;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -76,6 +78,7 @@ import org.apache.iceberg.PartitionData;
 import org.apache.iceberg.PartitionField;
 import org.apache.iceberg.PartitionSpec;
 import org.apache.iceberg.PartitionStatisticsFile;
+import org.apache.iceberg.PartitionStats;
 import org.apache.iceberg.Partitioning;
 import org.apache.iceberg.PartitionsTable;
 import org.apache.iceberg.Schema;
@@ -87,6 +90,7 @@ import org.apache.iceberg.Table;
 import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.UpdatePartitionSpec;
 import org.apache.iceberg.catalog.TableIdentifier;
+import org.apache.iceberg.data.PartitionStatsHandler;
 import org.apache.iceberg.expressions.Expression;
 import org.apache.iceberg.expressions.Expressions;
 import org.apache.iceberg.expressions.ResidualEvaluator;
@@ -481,6 +485,15 @@ public class IcebergTableUtil {
     return toPartitionData(projection, targetKeyType);
   }
 
+  /**
+   * Returns the partition name of the given tuple, or {@link DummyPartition#VOID} for the empty
+   * name an unpartitioned spec renders. Statistics and partition pruning join on this name, so both must
+   * render it the same way.
+   */
+  static String toPartitionName(PartitionSpec spec, PartitionData data) {
+    return StringUtils.defaultIfEmpty(spec.partitionToPath(data), DummyPartition.VOID);
+  }
+
   public static Expression generateExpressionFromPartitionSpec(Table table, Map<String, String> partitionSpec,
       boolean latestSpecOnly) throws SemanticException {
     Map<String, PartitionField> partitionFieldMap = getPartitionFields(table, latestSpecOnly).stream()
@@ -542,17 +555,40 @@ public class IcebergTableUtil {
           }).filter(e -> {
             ResidualEvaluator resEval = ResidualEvaluator.of(e.getValue(),
                 expression, false);
-            return e.getValue().isPartitioned() &&
-              resEval.residualFor(e.getKey()).isEquivalentTo(Expressions.alwaysTrue()) &&
+            return resEval.residualFor(e.getKey()).isEquivalentTo(Expressions.alwaysTrue()) &&
                 (e.getValue().specId() == table.spec().specId() || !latestSpecOnly);
 
-          }).transform(e -> e.getValue().partitionToPath(e.getKey())).toSortedList(
+          }).transform(e -> toPartitionName(e.getValue(), e.getKey())).toSortedList(
             Comparator.naturalOrder());
 
     } catch (IOException e) {
       throw new SemanticException(
           String.format("Error while fetching the partitions due to: %s", e));
     }
+  }
+
+  /** Reads all partition counters for one snapshot in a single pass. */
+  static Map<String, PartitionStats> readPartitionStats(Table table, Snapshot snapshot) {
+    PartitionStatisticsFile statsFile = getPartitionStatsFile(table, snapshot.snapshotId());
+    if (statsFile == null) {
+      LOG.warn("Partition stats file not found for snapshot: {}", snapshot.snapshotId());
+      return Map.of();
+    }
+    Map<String, PartitionStats> result = Maps.newHashMap();
+    Types.StructType partitionType = Partitioning.partitionType(table);
+    Schema recordSchema = PartitionStatsHandler.schema(partitionType);
+    try (CloseableIterable<PartitionStats> records = PartitionStatsHandler.readPartitionStatsFile(
+        recordSchema, table.io().newInputFile(statsFile.path()))) {
+      LOG.info("Using partition stats from: {}", statsFile.path());
+      for (PartitionStats stats : records) {
+        PartitionSpec spec = table.specs().get(stats.specId());
+        PartitionData data = toPartitionData(stats.partition(), partitionType, spec.partitionType());
+        result.put(toPartitionName(spec, data), stats);
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    return Collections.unmodifiableMap(result);
   }
 
   public static PartitionSpec getPartitionSpec(Table icebergTable, String partitionPath)
@@ -586,6 +622,7 @@ public class IcebergTableUtil {
 
     String statsPath  = IcebergTableUtil.getColStatsPath(table, snapshotId);
     if (statsPath == null) {
+      LOG.warn("Column stats file not found for snapshot: {}", snapshotId);
       return colStats;
     }
     try (PuffinReader reader = Puffin.read(table.io().newInputFile(statsPath)).build()) {
